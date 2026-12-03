@@ -6632,7 +6632,7 @@ MARCAS_CONFIG.forEach(m => {
 const GESTOR_POR_MARCA = {
   reserva:'Mauricio', reservago:'Mauricio', oficina:'Mauricio',
   aramis:'Vainer', urban:'Vainer', lofty:'Vainer',
-  cacay:'Eduarda', indesense:'Eduarda',
+  cacay:'Nina', indesense:'Nina',
   nike:'Showroom', matteo:'Franco'
 };
 MARCAS_CONFIG.forEach(m => { m.gestor = GESTOR_POR_MARCA[m.id] || 'Showroom'; });
@@ -6651,7 +6651,7 @@ window.aplicarPadraoColecoes = aplicarPadraoColecoes;
 aplicarPadraoColecoes();
 // Lofty passa a ser Aramis Calçados
 (function(){ const m=MARCAS_CONFIG.find(x=>x.id==='lofty'); if(m){ m.nome='Aramis Calçados'; m.pub='M'; } })();
-const ORDEM_GESTORES = ['Mauricio','Vainer','Eduarda','Franco','Showroom'];
+const ORDEM_GESTORES = ['Mauricio','Vainer','Nina','Franco','Showroom'];
 const PUB_INFO = { M:{cor:'#2c4a7c',tag:'Masc'}, F:{cor:'#993556',tag:'Fem'}, U:{cor:'#534AB7',tag:'Uni'}, I:{cor:'#3d6b47',tag:'Inf'} };
 function renderMarcasNav(){
   const cont = document.getElementById('marcas-nav');
@@ -10963,7 +10963,7 @@ function renderConfig(){
     var fbLbl=''; try{ fbLbl=((document.getElementById('fb-label')||{}).textContent)||''; }catch(_){}
     var nCli=(typeof clientes!=='undefined'?clientes.length:0), nPed=(typeof pedidos!=='undefined'?pedidos.length:0), nComp=(typeof compras!=='undefined'?compras.length:0), nMar=(typeof MARCAS_CONFIG!=='undefined'?MARCAS_CONFIG.length:0);
     var nArq=window._arquivados.size;
-    var gestOpts=function(sel){ var gs=(typeof ORDEM_GESTORES!=='undefined'?ORDEM_GESTORES.slice():['Mauricio','Vainer','Eduarda','Showroom']); if(sel&&gs.indexOf(sel)<0) gs.push(sel); return gs.map(function(g){return '<option value="'+_cfgH(g)+'" '+(g===sel?'selected':'')+'>'+_cfgH(g)+'</option>';}).join(''); };
+    var gestOpts=function(sel){ var gs=(typeof ORDEM_GESTORES!=='undefined'?ORDEM_GESTORES.slice():['Mauricio','Vainer','Nina','Showroom']); if(sel&&gs.indexOf(sel)<0) gs.push(sel); return gs.map(function(g){return '<option value="'+_cfgH(g)+'" '+(g===sel?'selected':'')+'>'+_cfgH(g)+'</option>';}).join(''); };
     var pubOpts=function(sel){ return [['M','Masculino'],['F','Feminino'],['U','Unissex'],['I','Infantil']].map(function(p){return '<option value="'+p[0]+'" '+(p[0]===sel?'selected':'')+'>'+p[1]+'</option>';}).join(''); };
     var marcasRows=(typeof MARCAS_CONFIG!=='undefined'?MARCAS_CONFIG:[]).map(function(m){ return `<div class="cfg-row"><div style="flex:1;font-weight:600">${_cfgH(m.nome)}</div><select class="form-input cfg-sel" onchange="cfgSetGestor('${m.id}',this.value)">${gestOpts(m.gestor)}</select><select class="form-input cfg-sel" onchange="cfgSetPub('${m.id}',this.value)">${pubOpts(m.pub)}</select></div>`; }).join('');
     var gestChips=(typeof ORDEM_GESTORES!=='undefined'?ORDEM_GESTORES:[]).map(function(g){ return '<span class="cfg-chip">'+_cfgH(g)+' <span onclick="cfgRemGestor(\''+String(g).replace(/\x27/g,'')+'\')" style="cursor:pointer;color:var(--red);margin-left:.2rem">✕</span></span>'; }).join('');
@@ -12760,7 +12760,7 @@ body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;letter
   var ETAPAS=['Prospecção','Qualificação','Agendado','Apresentação','Negociação','Fechado','Perdido'];
   var PROB={'Prospecção':.1,'Qualificação':.2,'Agendado':.35,'Apresentação':.5,'Negociação':.7,'Fechado':1,'Perdido':0};
   var TIPOS=['Showroom','Visita na loja','Online / vídeo','Telefone / WhatsApp'];
-  var GESTORES=['Mauricio','Vainer','Eduarda','Franco','Showroom'];
+  var GESTORES=['Mauricio','Vainer','Nina','Franco','Showroom'];
   var DAY=864e5, LS='und_pipeline_v2';
   var PIPE={};           // {mid:[itens]}
   var carregado={};      // mid -> true quando veio do Firebase
@@ -13747,7 +13747,7 @@ body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;letter
     var g=st.g;
     var h='<div class="pv2-head"><div><div class="pv2-title">Pós-Venda</div><div class="pv2-sub">Saúde dos clientes depois do pedido · ligado a Compras, Clientes, Inadimplência, Agenda e Pipeline</div></div>'+
       '<div style="display:flex;gap:.4rem;flex-wrap:wrap"><button class="btn btn-secondary btn-sm" onclick="pv2Backup()">Salvar backup</button><button class="btn btn-secondary btn-sm" onclick="pv2Restaurar()">Abrir backup</button><button class="btn btn-secondary btn-sm" onclick="pv2CSV(\'g\')">Exportar CSV</button><button class="btn btn-primary" onclick="pv2Novo(\''+(g.marca||'')+'\')">+ Lançamento</button></div></div>';
-    h+='<div class="pv2-bar"><div class="pv2-chips">'+['','Mauricio','Vainer','Eduarda','Franco','Showroom'].map(function(x){return '<button class="pv2-chip'+(g.gestor===x?' on':'')+'" onclick="pv2C(\'g\',\'gestor\',\''+x+'\')">'+(x||'Todos os gestores')+'</button>';}).join('')+'</div>'+
+    h+='<div class="pv2-bar"><div class="pv2-chips">'+['','Mauricio','Vainer','Nina','Franco','Showroom'].map(function(x){return '<button class="pv2-chip'+(g.gestor===x?' on':'')+'" onclick="pv2C(\'g\',\'gestor\',\''+x+'\')">'+(x||'Todos os gestores')+'</button>';}).join('')+'</div>'+
       '<select class="select" onchange="pv2C(\'g\',\'marca\',this.value)"><option value="">Todas as marcas</option>'+MARCAS_CONFIG.filter(function(m){return !g.gestor||m.gestor===g.gestor;}).map(function(m){return '<option value="'+m.id+'"'+(g.marca===m.id?' selected':'')+'>'+esc(m.nome)+'</option>';}).join('')+'</select></div>';
     h+=corpo('g',g,!g.marca);
     host.innerHTML=h;
