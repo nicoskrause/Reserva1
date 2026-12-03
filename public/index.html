@@ -15290,7 +15290,7 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     // coleções de cada marca: as que saíram do cadastro da marca (mais antigas) primeiro, depois as do cadastro, na ordem dele
     var todas=marcasNaOrdem(), idx={}; todas.forEach(function(m){ idx[m.id]=m; m.antigas=[]; });
     Object.keys(comp).forEach(function(cn){ var r=comp[cn]; Object.keys(r).forEach(function(k){ var p=k.split('__'); if(p.length!==2||!p[0]||!p[1]||!(N(r[k])>0)) return;
-      var m=idx[p[0]]; if(!m){ m=idx[p[0]]={id:p[0],nome:nomeMarcaId(p[0]),gestor:gestorPadrao(p[0]),cols:[],antigas:[],foraDoMenu:true}; todas.push(m); } if(m.cols.indexOf(p[1])<0&&m.antigas.indexOf(p[1])<0) m.antigas.push(p[1]); }); });
+      var m=idx[p[0]]; if(!m) return; /* marca que saiu do escritório (não está mais no menu, ex.: Aramis Next): fica fora das planilhas */ if(m.cols.indexOf(p[1])<0&&m.antigas.indexOf(p[1])<0) m.antigas.push(p[1]); }); });
     todas.forEach(function(m){ m.cols=m.antigas.concat(m.cols); });
     var ordem=gestor?todas.filter(function(m){ return m.gestor===gestor; }):todas;
     var info=function(c){ var tel=(c.Telefone&&c.Telefone!=='undefined')?String(c.Telefone):'';
@@ -15345,6 +15345,7 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
       ['Aba "Resumo por marca"','Uma linha por marca com o gestor responsável, quantos clientes compraram, o total vendido e a coleção mais recente com venda.'],
       ['Abas com o nome de cada marca','Os clientes que já compraram a marca, com o gestor dela, o cadastro e o valor de cada coleção (uma coluna por coleção). Toda marca do menu tem a sua aba, mesmo sem venda ainda (fica só com o cabeçalho).'],
       ['Gestor','O mesmo gestor que aparece no menu do sistema (pode ser trocado em Configurações).'],
+      ['Marcas que saíram','Marca que não está mais no menu do sistema (ex.: Aramis Next) fica fora das planilhas e dos totais.'],
       ['Aba "'+(gestor?'Clientes do gestor':'Todos os clientes')+'"',gestor?'Os clientes que compraram alguma marca deste gestor.':'Todo o cadastro, inclusive quem ainda não comprou, com as marcas e os gestores de cada loja.'],
       ['Aba "Compras (lista)"','Uma linha por compra (gestor + marca + coleção + loja), boa para filtrar e fazer tabela dinâmica.'],
       ['WhatsApp (ChatLabs)','Número no formato 55 + DDD + número, tirado do telefone do cadastro (prefere celular). Em branco = telefone faltando ou incompleto.'],
