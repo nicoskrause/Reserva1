@@ -15123,47 +15123,85 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
   }
   function leiaMe(linhas){ var ws=XLSX.utils.aoa_to_sheet(linhas); ws['!cols']=[{wch:34},{wch:90}]; return ws; }
 
-  /* ---------- 1) Clientes e compras ---------- */
-  function montarClientes(){
-    var MC=marcas(), arq=window._arquivados||new Set(), comp={}, porMarca={};
+  /* ---------- 1) Clientes e compras: uma aba por marca, com o gestor responsável ---------- */
+  function gestorDe(mid){ var m=marcas().find(function(x){ return x.id===mid; }); return (m&&m.gestor)||''; }
+  function ordemGestores(){ try{ return (typeof ORDEM_GESTORES!=='undefined'&&ORDEM_GESTORES)?ORDEM_GESTORES.slice():[]; }catch(e){ return []; } }
+  // marcas na ordem do menu: agrupadas por gestor (na ordem dos gestores), cada grupo na ordem do cadastro
+  function marcasNaOrdem(){
+    var og=ordemGestores(), pos=function(g){ var i=og.indexOf(g); return i<0?og.length:i; };
+    return marcas().map(function(m,i){ return {id:m.id,nome:m.nome||m.id,gestor:m.gestor||'',cols:(m.cols||[]).slice(),i:i}; })
+      .sort(function(a,b){ return (pos(a.gestor)-pos(b.gestor))||(a.i-b.i); });
+  }
+  function gestoresDisponiveis(){ var g=[]; marcasNaOrdem().forEach(function(m){ if(m.gestor&&g.indexOf(m.gestor)<0) g.push(m.gestor); }); return g; }
+  function nomeAba(s,usadas){ var b=String(s).replace(/[\[\]:*?\/\\]/g,' ').trim().slice(0,31)||'Aba', n=b, k=2; while(usadas.indexOf(n.toLowerCase())>=0){ n=b.slice(0,28)+' '+(k++); } usadas.push(n.toLowerCase()); return n; }
+  function nomeArquivo(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,''); }
+
+  function montarClientes(gestor){
+    var arq=window._arquivados||new Set(), comp={};
     listaCompras().forEach(function(r){ if(r&&r.CNPJ) comp[r.CNPJ]=r; });
-    // coleções de cada marca: as do cadastro da marca, na ordem dela, e depois qualquer outra que tenha compra
-    var ordem=MC.map(function(m){ return {id:m.id,nome:m.nome||m.id,cols:(m.cols||[]).slice()}; });
-    var idx={}; ordem.forEach(function(m){ idx[m.id]=m; });
-    Object.keys(comp).forEach(function(cn){ var r=comp[cn]; Object.keys(r).forEach(function(k){ var p=k.split('__'); if(p.length!==2||!p[0]||!p[1]) return; if(!(N(r[k])>0)) return; var m=idx[p[0]]; if(!m){ m=idx[p[0]]={id:p[0],nome:p[0],cols:[]}; ordem.push(m); } if(m.cols.indexOf(p[1])<0) m.cols.push(p[1]); }); });
-    var info=['Loja','Razão social','CNPJ','Cidade','UF','Bairro','Telefone','WhatsApp (ChatLabs)','E-mail','Vendedor(es)','Marcas que compra','Total comprado (R$)','Última compra'];
-    var colsMarca=[]; ordem.forEach(function(m){ colsMarca.push(m.nome+' · Total (R$)'); m.cols.forEach(function(col){ colsMarca.push(m.nome+' · '+col); }); });
-    var linhas=[], longa=[], semZap=0, ativos=0, arquivados=0;
+    // coleções de cada marca: as que saíram do cadastro da marca (mais antigas) primeiro, depois as do cadastro, na ordem dele
+    var todas=marcasNaOrdem(), idx={}; todas.forEach(function(m){ idx[m.id]=m; m.antigas=[]; });
+    Object.keys(comp).forEach(function(cn){ var r=comp[cn]; Object.keys(r).forEach(function(k){ var p=k.split('__'); if(p.length!==2||!p[0]||!p[1]||!(N(r[k])>0)) return;
+      var m=idx[p[0]]; if(!m){ m=idx[p[0]]={id:p[0],nome:p[0],gestor:'',cols:[],antigas:[]}; todas.push(m); } if(m.cols.indexOf(p[1])<0&&m.antigas.indexOf(p[1])<0) m.antigas.push(p[1]); }); });
+    todas.forEach(function(m){ m.cols=m.antigas.concat(m.cols); });
+    var ordem=gestor?todas.filter(function(m){ return m.gestor===gestor; }):todas;
+    var info=function(c){ var tel=(c.Telefone&&c.Telefone!=='undefined')?String(c.Telefone):'';
+      return {'Loja':c['Nome da Loja']||c['Razão Social']||c.CNPJ,'Razão social':c['Razão Social']||'','CNPJ':/^(FC-|demo-)/.test(c.CNPJ)?'':c.CNPJ,'Cidade':cidade(c),'UF':uf(c),'Telefone':tel,'WhatsApp (ChatLabs)':whatsapp(tel),'E-mail':c.Email||c['E-mail']||'','Vendedor(es)':vendedores(c.CNPJ)}; };
+    var porMarca={}, resumo=[], cadastro=[], longa=[], arquivados=0, semZap=0;
+    ordem.forEach(function(m){ porMarca[m.id]=[]; });
     listaClientes().forEach(function(c){
       if(!c||!c.CNPJ) return; if(arq.has&&arq.has(c.CNPJ)){ arquivados++; return; }
-      var r=comp[c.CNPJ]||{}, total=0, compraram=[], ultima='';
-      var tel=(c.Telefone&&c.Telefone!=='undefined')?String(c.Telefone):'', z=whatsapp(tel); if(!z) semZap++;
-      var row={'Loja':c['Nome da Loja']||c['Razão Social']||c.CNPJ,'Razão social':c['Razão Social']||'','CNPJ':/^(FC-|demo-)/.test(c.CNPJ)?'':c.CNPJ,'Cidade':cidade(c),'UF':uf(c),'Bairro':c.Bairro||'','Telefone':tel,'WhatsApp (ChatLabs)':z,'E-mail':c.Email||c['E-mail']||'','Vendedor(es)':vendedores(c.CNPJ)};
+      var r=comp[c.CNPJ]||{}, base=info(c), total=0, marcasCli=[], gestCli=[];
       ordem.forEach(function(m){
-        var tm=0;
-        m.cols.forEach(function(col){ var v=N(r[m.id+'__'+col]); if(v>0){ tm+=v; row[m.nome+' · '+col]=v; ultima=m.nome+' · '+col; longa.push({'Loja':row['Loja'],'CNPJ':row['CNPJ'],'Cidade':row['Cidade'],'UF':row['UF'],'Marca':m.nome,'Coleção':col,'Valor (R$)':v}); } });
-        if(tm>0){ row[m.nome+' · Total (R$)']=tm; total+=tm; compraram.push(m.nome); }
+        var row=null, tm=0, n=0, ult='';
+        m.cols.forEach(function(col){ var v=N(r[m.id+'__'+col]); if(!(v>0)) return;
+          if(!row) row={'Marca':m.nome,'Gestor':m.gestor}; row[col]=v; tm+=v; n++; ult=col;
+          longa.push({'Gestor':m.gestor,'Marca':m.nome,'Coleção':col,'Loja':base['Loja'],'CNPJ':base['CNPJ'],'Cidade':base['Cidade'],'UF':base['UF'],'Valor (R$)':v}); });
+        if(!row) return;
+        Object.keys(base).forEach(function(k){ row[k]=base[k]; });
+        row['Total na marca (R$)']=Math.round(tm*100)/100; row['Coleções compradas']=n; row['Última coleção comprada']=ult;
+        porMarca[m.id].push(row); total+=tm; marcasCli.push(m.nome); if(m.gestor&&gestCli.indexOf(m.gestor)<0) gestCli.push(m.gestor);
       });
-      row['Marcas que compra']=compraram.join(', '); row['Total comprado (R$)']=total||''; row['Última compra']=ultima;
-      if(total>0) ativos++;
-      linhas.push(row);
+      if(gestor&&!total) return; // na planilha de um gestor, só os clientes das marcas dele
+      if(!base['WhatsApp (ChatLabs)']) semZap++;
+      var cad={}; Object.keys(base).forEach(function(k){ cad[k]=base[k]; });
+      cad['Marcas que compra']=marcasCli.join(', '); cad['Gestores']=gestCli.join(', '); cad['Total comprado (R$)']=total?Math.round(total*100)/100:'';
+      cadastro.push(cad);
     });
-    linhas.sort(function(a,b){ return (N(b['Total comprado (R$)'])-N(a['Total comprado (R$)']))||String(a['Loja']).localeCompare(String(b['Loja']),'pt-BR'); });
-    var moeda=function(h){ return /\(R\$\)$/.test(h)||/ · /.test(h); };
-    var wb=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb,aba(linhas,info.concat(colsMarca),moeda,{'Loja':32,'Razão social':36,'CNPJ':20,'Cidade':20,'UF':5,'Telefone':22,'WhatsApp (ChatLabs)':18,'E-mail':28,'Vendedor(es)':18,'Marcas que compra':30,'Total comprado (R$)':18,'Última compra':26}),'Clientes');
-    XLSX.utils.book_append_sheet(wb,aba(longa,['Loja','CNPJ','Cidade','UF','Marca','Coleção','Valor (R$)'],function(h){return h==='Valor (R$)';},{'Loja':32,'CNPJ':20,'Cidade':20,'UF':5,'Marca':14,'Coleção':18,'Valor (R$)':16}),'Compras por coleção');
+    var porValor=function(k){ return function(a,b){ return (N(b[k])-N(a[k]))||String(a['Loja']).localeCompare(String(b['Loja']),'pt-BR'); }; };
+    cadastro.sort(porValor('Total comprado (R$)'));
+    var moeda=function(h){ return /\(R\$\)$/.test(h); };
+    var W={'Marca':14,'Gestor':12,'Loja':32,'Razão social':34,'CNPJ':20,'Cidade':20,'UF':5,'Telefone':22,'WhatsApp (ChatLabs)':18,'E-mail':28,'Vendedor(es)':18,'Total na marca (R$)':18,'Coleções compradas':11,'Última coleção comprada':16,'Marcas que compra':30,'Gestores':18,'Total comprado (R$)':18,'Coleção':16,'Valor (R$)':16};
+    var wb=XLSX.utils.book_new(), usadas=[];
+    // resumo: uma linha por marca, com o gestor e a coleção mais recente que teve venda
+    ordem.forEach(function(m){ var L=porMarca[m.id], tot=0, ultCol='', ultN=0, ultV=0;
+      L.forEach(function(r){ tot+=r['Total na marca (R$)']; });
+      for(var i=m.cols.length-1;i>=0;i--){ var col=m.cols[i], q=0, v=0; L.forEach(function(r){ if(N(r[col])>0){ q++; v+=N(r[col]); } }); if(q){ ultCol=col; ultN=q; ultV=v; break; } }
+      resumo.push({'Gestor':m.gestor,'Marca':m.nome,'Clientes que compraram':L.length,'Total vendido (R$)':Math.round(tot*100)/100,'Coleção mais recente com venda':ultCol,'Clientes nessa coleção':ultN||'','Valor nessa coleção (R$)':ultV?Math.round(ultV*100)/100:''}); });
+    XLSX.utils.book_append_sheet(wb,aba(resumo,['Gestor','Marca','Clientes que compraram','Total vendido (R$)','Coleção mais recente com venda','Clientes nessa coleção','Valor nessa coleção (R$)'],moeda,{'Gestor':12,'Marca':14,'Clientes que compraram':12,'Total vendido (R$)':18,'Coleção mais recente com venda':20,'Clientes nessa coleção':12,'Valor nessa coleção (R$)':20}),nomeAba('Resumo por marca',usadas));
+    // uma aba por marca: cada coleção da marca vira uma coluna
+    ordem.forEach(function(m){
+      var cols=['Marca','Gestor','Loja','Razão social','CNPJ','Cidade','UF','Telefone','WhatsApp (ChatLabs)','E-mail','Vendedor(es)','Total na marca (R$)','Coleções compradas','Última coleção comprada'].concat(m.cols);
+      XLSX.utils.book_append_sheet(wb,aba(porMarca[m.id].sort(porValor('Total na marca (R$)')),cols,function(h){ return moeda(h)||m.cols.indexOf(h)>=0; },W),nomeAba(m.nome,usadas));
+    });
+    XLSX.utils.book_append_sheet(wb,aba(cadastro,['Loja','Razão social','CNPJ','Cidade','UF','Telefone','WhatsApp (ChatLabs)','E-mail','Vendedor(es)','Marcas que compra','Gestores','Total comprado (R$)'],moeda,W),nomeAba(gestor?'Clientes do gestor':'Todos os clientes',usadas));
+    XLSX.utils.book_append_sheet(wb,aba(longa,['Gestor','Marca','Coleção','Loja','CNPJ','Cidade','UF','Valor (R$)'],moeda,W),nomeAba('Compras (lista)',usadas));
+    var ativos=cadastro.filter(function(c){ return N(c['Total comprado (R$)'])>0; }).length;
     XLSX.utils.book_append_sheet(wb,leiaMe([
       ['Relatório de clientes e compras',''],
-      ['Gerado em',new Date().toLocaleString('pt-BR')],['Gerado por',quem()],
-      ['Clientes na planilha',linhas.length],['Clientes que já compraram',ativos],['Arquivados (fora da planilha)',arquivados],['Sem WhatsApp reconhecido',semZap],
+      ['Gerado em',new Date().toLocaleString('pt-BR')],['Gerado por',quem()],['Gestor',gestor||'Todos'],
+      ['Marcas',ordem.map(function(m){ return m.nome+' ('+(m.gestor||'sem gestor')+')'; }).join(', ')],
+      ['Clientes na planilha',cadastro.length],['Clientes que já compraram',ativos],['Arquivados (fora da planilha)',arquivados],['Sem WhatsApp reconhecido',semZap],
       ['',''],
-      ['Aba "Clientes"','Uma linha por loja: cadastro, total por marca e o valor de cada coleção (coluna "Marca · Coleção").'],
-      ['Aba "Compras por coleção"','Uma linha por compra (loja + marca + coleção), boa para filtrar e fazer tabela dinâmica.'],
+      ['Aba "Resumo por marca"','Uma linha por marca com o gestor responsável, quantos clientes compraram, o total vendido e a coleção mais recente com venda.'],
+      ['Abas com o nome de cada marca','Os clientes que já compraram a marca, com o gestor dela, o cadastro e o valor de cada coleção (uma coluna por coleção).'],
+      ['Gestor','O mesmo gestor que aparece no menu do sistema (pode ser trocado em Configurações).'],
+      ['Aba "'+(gestor?'Clientes do gestor':'Todos os clientes')+'"',gestor?'Os clientes que compraram alguma marca deste gestor.':'Todo o cadastro, inclusive quem ainda não comprou, com as marcas e os gestores de cada loja.'],
+      ['Aba "Compras (lista)"','Uma linha por compra (gestor + marca + coleção + loja), boa para filtrar e fazer tabela dinâmica.'],
       ['WhatsApp (ChatLabs)','Número no formato 55 + DDD + número, tirado do telefone do cadastro (prefere celular). Em branco = telefone faltando ou incompleto.'],
       ['Atenção','A planilha tem CNPJ e telefone dos clientes: use só para o trabalho e não compartilhe fora da equipe.']
-    ]),'Leia-me');
-    return {wb:wb,nome:'Clientes_'+hojeISO()+'.xlsx',resumo:{clientes:linhas.length,ativos:ativos,semZap:semZap,arquivados:arquivados,compras:longa.length}};
+    ]),nomeAba('Leia-me',usadas));
+    return {wb:wb,nome:'Clientes_'+(gestor?nomeArquivo(gestor)+'_':'')+hojeISO()+'.xlsx',resumo:{clientes:cadastro.length,ativos:ativos,semZap:semZap,arquivados:arquivados,compras:longa.length,marcas:ordem.length}};
   }
 
   /* ---------- 2) Inadimplência por marca ---------- */
@@ -15174,7 +15212,7 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     var D=docsInad(), out=[];
     for(var mid in D){ var d=await lerDoc('inadimplencia',D[mid]), dados=d&&Array.isArray(d.data)?d.data:null, fonte='nuvem';
       if(!dados){ dados=((window.INAD_RAW||{})[mid])||[]; fonte='memória'; }
-      out.push({mid:mid,nome:nomeMarca(mid),dados:dados,atualizado:(d&&d.meta&&d.meta.lastUpdate)||'',fonte:fonte}); }
+      out.push({mid:mid,nome:nomeMarca(mid),gestor:gestorDe(mid),dados:dados,atualizado:(d&&d.meta&&d.meta.lastUpdate)||'',fonte:fonte}); }
     return out;
   }
   async function lerContatos(){ var d=await lerDoc('sistema','cobrar_contatos'); if(d&&d.nomes) return d.nomes; try{ return JSON.parse(localStorage.getItem('cobrar_contatos_v1')||'{}')||{}; }catch(e){ return {}; } }
@@ -15235,19 +15273,21 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     if(regua==='Sim'&&!motivo) motivo='Em atraso: segue a régua';
     return {tag:tag,regua:regua,motivo:motivo,parc:parc,venc:venc};
   }
-  async function montarInad(){
-    var marcasInad=await lerInad(), contatos=await lerContatos(), acha=indiceClientes();
-    var cols=['Marca','Cliente','Loja no cadastro','CNPJ','Código','Cidade','Contato (nome)','Nome para a mensagem','Telefone','WhatsApp (ChatLabs)','Telefone achado por','Valor em aberto (R$)','Títulos','Vencimento mais antigo','Dias de atraso','Faixa','Tag de faixa (ChatLabs)','Tag de situação (ChatLabs)','Entra na régua','Motivo','Status no sistema','Promessa de pagamento','Valor prometido (R$)','Próximo contato','Acordo','Parcelas do acordo vencidas (R$)','Situação','Resposta','Observações'];
+  async function montarInad(gestor){
+    var og=ordemGestores(), pos=function(g){ var i=og.indexOf(g); return i<0?og.length:i; };
+    var marcasInad=(await lerInad()).map(function(m,i){ m.i=i; return m; }).filter(function(m){ return !gestor||m.gestor===gestor; }).sort(function(a,b){ return (pos(a.gestor)-pos(b.gestor))||(a.i-b.i); });
+    var contatos=await lerContatos(), acha=indiceClientes();
+    var cols=['Marca','Gestor','Cliente','Loja no cadastro','CNPJ','Código','Cidade','Contato (nome)','Nome para a mensagem','Telefone','WhatsApp (ChatLabs)','Telefone achado por','Valor em aberto (R$)','Títulos','Vencimento mais antigo','Dias de atraso','Faixa','Tag de faixa (ChatLabs)','Tag de situação (ChatLabs)','Entra na régua','Motivo','Status no sistema','Promessa de pagamento','Valor prometido (R$)','Próximo contato','Acordo','Parcelas do acordo vencidas (R$)','Situação','Resposta','Observações'];
     var todas=[], porMarca={}, grupos={}, resumo=[];
     marcasInad.forEach(function(m){
-      porMarca[m.nome]=[]; var rs={'Marca':m.nome,'Clientes':0,'Valor em aberto (R$)':0,'Entram na régua':0,'Atraso leve (R$)':0,'Atraso médio (R$)':0,'Atraso grave (R$)':0,'Crítico (R$)':0,'Base atualizada em':m.atualizado||'—'};
+      porMarca[m.nome]=[]; var rs={'Gestor':m.gestor,'Marca':m.nome,'Clientes':0,'Valor em aberto (R$)':0,'Entram na régua':0,'Atraso leve (R$)':0,'Atraso médio (R$)':0,'Atraso grave (R$)':0,'Crítico (R$)':0,'Base atualizada em':m.atualizado||'—'};
       (m.dados||[]).forEach(function(c){
         if(!c||!(N(c.valor)>0)) return;
         var ach=acha(c), cli=ach.cli, tel=cli&&cli.Telefone&&cli.Telefone!=='undefined'?String(cli.Telefone):'', z=whatsapp(tel);
         var como=cli?(z?ach.como:'Cliente sem telefone no cadastro'):(ach.como||'Cliente não achado no cadastro');
         var dias=diasAtraso(c.vencimento), fx=faixa(dias), an=analisar(c,dias), k=chaveCobrar(c), contato=contatos[k]||'';
         var ac=c.acordo&&an.parc.length?[(c.acordo.forma||'Acordo'),an.parc.filter(function(p){return p.paga;}).length+'/'+an.parc.length+' pagas',(an.venc.length?an.venc.length+' vencida(s)':''),brl(c.acordo.valor)].filter(Boolean).join(' · '):'';
-        var row={'Marca':m.nome,'Cliente':c.cliente||'','Loja no cadastro':cli?(cli['Nome da Loja']||''):'','CNPJ':c.cnpj||(cli&&!/^(FC-|demo-)/.test(cli.CNPJ)?cli.CNPJ:''),'Código':c.cod||'','Cidade':c.cidade||(cli?cidade(cli):''),
+        var row={'Marca':m.nome,'Gestor':m.gestor,'Cliente':c.cliente||'','Loja no cadastro':cli?(cli['Nome da Loja']||''):'','CNPJ':c.cnpj||(cli&&!/^(FC-|demo-)/.test(cli.CNPJ)?cli.CNPJ:''),'Código':c.cod||'','Cidade':c.cidade||(cli?cidade(cli):''),
           'Contato (nome)':contato,'Nome para a mensagem':contato||(cli&&cli['Nome da Loja'])||c.cliente||'','Telefone':tel,'WhatsApp (ChatLabs)':z,'Telefone achado por':como,
           'Valor em aberto (R$)':Math.round(N(c.valor)*100)/100,'Títulos':N(c.titulos)||'','Vencimento mais antigo':br(c.vencimento),'Dias de atraso':dias===null?'':dias,
           'Faixa':fx.f,'Tag de faixa (ChatLabs)':fx.t,'Tag de situação (ChatLabs)':an.tag,'Entra na régua':an.regua,'Motivo':an.motivo,'Status no sistema':ST[c.status]||'A definir',
@@ -15257,8 +15297,8 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
         rs['Clientes']++; rs['Valor em aberto (R$)']+=row['Valor em aberto (R$)']; if(an.regua==='Sim') rs['Entram na régua']++;
         var fk={'cob_atraso_03_10':'Atraso leve (R$)','cob_atraso_11_30':'Atraso médio (R$)','cob_atraso_31_60':'Atraso grave (R$)','cob_atraso_60mais':'Crítico (R$)'}[fx.t]; if(fk) rs[fk]+=row['Valor em aberto (R$)'];
         // uma linha por cliente (todas as marcas juntas): 1 mensagem só no ChatLabs
-        var g=grupos[k]||(grupos[k]={'Cliente':c.cliente||'','CNPJ':row['CNPJ'],'Contato (nome)':contato,'Nome para a mensagem':row['Nome para a mensagem'],'Telefone':tel,'WhatsApp (ChatLabs)':z,'Telefone achado por':como,'Marcas':[],'Valor total em aberto (R$)':0,'Títulos':0,'_venc':'','_dias':null,'_tags':[],'_sim':false,'_motivos':[]});
-        if(g['Marcas'].indexOf(m.nome)<0) g['Marcas'].push(m.nome);
+        var g=grupos[k]||(grupos[k]={'Cliente':c.cliente||'','CNPJ':row['CNPJ'],'Contato (nome)':contato,'Nome para a mensagem':row['Nome para a mensagem'],'Telefone':tel,'WhatsApp (ChatLabs)':z,'Telefone achado por':como,'Marcas':[],'_gest':[],'Valor total em aberto (R$)':0,'Títulos':0,'_venc':'','_dias':null,'_tags':[],'_sim':false,'_motivos':[]});
+        if(g['Marcas'].indexOf(m.nome)<0) g['Marcas'].push(m.nome); if(m.gestor&&g._gest.indexOf(m.gestor)<0) g._gest.push(m.gestor);
         g['Valor total em aberto (R$)']+=row['Valor em aberto (R$)']; g['Títulos']+=N(c.titulos)||0;
         if(c.vencimento&&(!g._venc||c.vencimento<g._venc)) g._venc=c.vencimento;
         if(dias!==null&&(g._dias===null||dias>g._dias)) g._dias=dias;
@@ -15271,30 +15311,33 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
       resumo.push(rs);
     });
     var ord=function(a,b){ return (b['Valor em aberto (R$)']-a['Valor em aberto (R$)']); };
-    todas.sort(function(a,b){ return String(a['Marca']).localeCompare(String(b['Marca']))||ord(a,b); });
-    var colsG=['Cliente','CNPJ','Contato (nome)','Nome para a mensagem','Telefone','WhatsApp (ChatLabs)','Telefone achado por','Marcas','Valor total em aberto (R$)','Títulos','Vencimento mais antigo','Maior atraso (dias)','Faixa','Tag de faixa (ChatLabs)','Tags de situação (ChatLabs)','Entra na régua','Motivos'];
+    var posM={}; marcasInad.forEach(function(m,i){ posM[m.nome]=i; }); todas.sort(function(a,b){ return (posM[a['Marca']]-posM[b['Marca']])||ord(a,b); });
+    var colsG=['Cliente','CNPJ','Contato (nome)','Nome para a mensagem','Telefone','WhatsApp (ChatLabs)','Telefone achado por','Marcas','Gestores','Valor total em aberto (R$)','Títulos','Vencimento mais antigo','Maior atraso (dias)','Faixa','Tag de faixa (ChatLabs)','Tags de situação (ChatLabs)','Entra na régua','Motivos'];
     var porCliente=Object.keys(grupos).map(function(k){ var g=grupos[k], fx=faixa(g._dias);
-      return {'Cliente':g['Cliente'],'CNPJ':g['CNPJ'],'Contato (nome)':g['Contato (nome)'],'Nome para a mensagem':g['Nome para a mensagem'],'Telefone':g['Telefone'],'WhatsApp (ChatLabs)':g['WhatsApp (ChatLabs)'],'Telefone achado por':g['Telefone achado por'],'Marcas':g['Marcas'].join(', '),
+      return {'Cliente':g['Cliente'],'CNPJ':g['CNPJ'],'Contato (nome)':g['Contato (nome)'],'Nome para a mensagem':g['Nome para a mensagem'],'Telefone':g['Telefone'],'WhatsApp (ChatLabs)':g['WhatsApp (ChatLabs)'],'Telefone achado por':g['Telefone achado por'],'Marcas':g['Marcas'].join(', '),'Gestores':g._gest.join(', '),
         'Valor total em aberto (R$)':Math.round(g['Valor total em aberto (R$)']*100)/100,'Títulos':g['Títulos']||'','Vencimento mais antigo':br(g._venc),'Maior atraso (dias)':g._dias===null?'':g._dias,'Faixa':fx.f,'Tag de faixa (ChatLabs)':fx.t,
         'Tags de situação (ChatLabs)':g._tags.join(', '),'Entra na régua':g._sim?'Sim':'Não','Motivos':g._motivos.join(' | ')}; })
       .sort(function(a,b){ return (a['Entra na régua']===b['Entra na régua']?0:(a['Entra na régua']==='Sim'?-1:1))||(b['Valor total em aberto (R$)']-a['Valor total em aberto (R$)']); });
     var moeda=function(h){ return /\(R\$\)$/.test(h); };
-    var W={'Marca':12,'Cliente':34,'Loja no cadastro':28,'CNPJ':20,'Código':10,'Cidade':18,'Contato (nome)':16,'Nome para a mensagem':24,'Telefone':22,'WhatsApp (ChatLabs)':18,'Valor em aberto (R$)':18,'Vencimento mais antigo':14,'Dias de atraso':10,'Faixa':26,'Tag de faixa (ChatLabs)':20,'Tag de situação (ChatLabs)':20,'Entra na régua':10,'Motivo':34,'Status no sistema':20,'Acordo':34,'Situação':40,'Resposta':40,'Observações':40,'Marcas':24,'Valor total em aberto (R$)':20,'Motivos':50,'Telefone achado por':24,'Tags de situação (ChatLabs)':24};
+    var W={'Marca':12,'Gestor':12,'Gestores':18,'Cliente':34,'Loja no cadastro':28,'CNPJ':20,'Código':10,'Cidade':18,'Contato (nome)':16,'Nome para a mensagem':24,'Telefone':22,'WhatsApp (ChatLabs)':18,'Valor em aberto (R$)':18,'Vencimento mais antigo':14,'Dias de atraso':10,'Faixa':26,'Tag de faixa (ChatLabs)':20,'Tag de situação (ChatLabs)':20,'Entra na régua':10,'Motivo':34,'Status no sistema':20,'Acordo':34,'Situação':40,'Resposta':40,'Observações':40,'Marcas':24,'Valor total em aberto (R$)':20,'Motivos':50,'Telefone achado por':24,'Tags de situação (ChatLabs)':24};
     var tot=resumo.reduce(function(s,r){ return s+r['Valor em aberto (R$)']; },0);
-    var wb=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb,aba(resumo,['Marca','Clientes','Valor em aberto (R$)','Entram na régua','Atraso leve (R$)','Atraso médio (R$)','Atraso grave (R$)','Crítico (R$)','Base atualizada em'],moeda,{'Marca':14,'Valor em aberto (R$)':18,'Atraso leve (R$)':16,'Atraso médio (R$)':16,'Atraso grave (R$)':16,'Crítico (R$)':16,'Base atualizada em':20}),'Resumo por marca');
-    XLSX.utils.book_append_sheet(wb,aba(porCliente,colsG,moeda,W),'Por cliente (1 mensagem)');
-    XLSX.utils.book_append_sheet(wb,aba(todas,cols,moeda,W),'Todas as marcas');
-    marcasInad.forEach(function(m){ XLSX.utils.book_append_sheet(wb,aba(porMarca[m.nome].sort(ord),cols,moeda,W),String(m.nome).replace(/[\[\]:*?\/\\]/g,' ').slice(0,31)); });
+    var wb=XLSX.utils.book_new(), usadas=[];
+    XLSX.utils.book_append_sheet(wb,aba(resumo,['Gestor','Marca','Clientes','Valor em aberto (R$)','Entram na régua','Atraso leve (R$)','Atraso médio (R$)','Atraso grave (R$)','Crítico (R$)','Base atualizada em'],moeda,{'Gestor':12,'Marca':14,'Valor em aberto (R$)':18,'Atraso leve (R$)':16,'Atraso médio (R$)':16,'Atraso grave (R$)':16,'Crítico (R$)':16,'Base atualizada em':20}),nomeAba('Resumo por marca',usadas));
+    // uma aba por marca (com o gestor responsável), depois a lista para o ChatLabs e todas juntas
+    marcasInad.forEach(function(m){ XLSX.utils.book_append_sheet(wb,aba(porMarca[m.nome].sort(ord),cols,moeda,W),nomeAba(m.nome,usadas)); });
+    XLSX.utils.book_append_sheet(wb,aba(porCliente,colsG,moeda,W),nomeAba('Por cliente (1 mensagem)',usadas));
+    XLSX.utils.book_append_sheet(wb,aba(todas,cols,moeda,W),nomeAba('Todas as marcas',usadas));
     var velhos=marcasInad.filter(function(m){ return m.fonte!=='nuvem'; }).map(function(m){ return m.nome; });
     XLSX.utils.book_append_sheet(wb,leiaMe([
       ['Relatório de inadimplência por marca',''],
-      ['Gerado em',new Date().toLocaleString('pt-BR')],['Gerado por',quem()],
+      ['Gerado em',new Date().toLocaleString('pt-BR')],['Gerado por',quem()],['Gestor',gestor||'Todos'],
+      ['Marcas e gestores',marcasInad.map(function(m){ return m.nome+' ('+(m.gestor||'sem gestor')+')'; }).join(', ')],
       ['Total em aberto',brl(tot)],['Clientes (somando as marcas)',porCliente.length],['Entram na régua hoje',porCliente.filter(function(g){return g['Entra na régua']==='Sim';}).length],
       ['Base de cada marca',marcasInad.map(function(m){ return m.nome+': '+(m.atualizado||'sem data'); }).join(' · ')+(velhos.length?' (sem internet: '+velhos.join(', ')+' vieram da memória do navegador)':'')],
       ['',''],
       ['Aba "Por cliente (1 mensagem)"','Uma linha por cliente, com todas as marcas somadas. É a lista para importar no ChatLabs (um cliente com várias marcas recebe uma mensagem só).'],
-      ['Abas por marca','Uma linha por cliente em cada marca, com status, promessa, acordo e anotações do sistema.'],
+      ['Abas com o nome de cada marca','Uma linha por cliente em cada marca, com o gestor responsável pela marca, status, promessa, acordo e anotações do sistema.'],
+      ['Gestor','O mesmo gestor que aparece no menu do sistema (pode ser trocado em Configurações). Na aba "Por cliente", a coluna Gestores junta os gestores das marcas em que o cliente deve.'],
       ['Faixa e tag de faixa','Pelo vencimento mais antigo: D+3 a D+10 = cob_atraso_03_10; D+11 a D+30 = cob_atraso_11_30; D+31 a D+60 = cob_atraso_31_60; mais de 60 = cob_atraso_60mais. D+1 e D+2 são carência (sem tag).'],
       ['Tag de situação','cob_acordo_ativo = tem acordo ou status "Pagando acordo"; cob_promessa_pgto = promessa de pagamento ainda no prazo.'],
       ['Entra na régua','"Não" quando: em dia, situação interna, perdas/jurídico/CNPJ baixado, acordo em dia, promessa no prazo, ainda não venceu, carência ou mais de 60 dias (terceirizada, pelo Plano de Cobrança).'],
@@ -15302,8 +15345,8 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
       ['Telefone achado por','Como o telefone foi achado no cadastro: CNPJ ou nome igual (seguro) ou nome parecido (confira antes de enviar). Em branco o WhatsApp quando o cliente não está no cadastro, está sem telefone ou o nome serve para mais de uma loja.'],
       ['Antes de importar','Dê baixa nos pagamentos do dia no sistema (aba Inadimplência) para não cobrar quem já pagou.'],
       ['Atenção','A planilha tem CNPJ e telefone dos clientes: use só para o trabalho e não compartilhe fora da equipe.']
-    ]),'Leia-me');
-    return {wb:wb,nome:'Inadimplencia_'+hojeISO()+'.xlsx',resumo:{total:tot,clientes:porCliente.length,regua:porCliente.filter(function(g){return g['Entra na régua']==='Sim';}).length,semZap:porCliente.filter(function(g){return !g['WhatsApp (ChatLabs)'];}).length,marcas:resumo}};
+    ]),nomeAba('Leia-me',usadas));
+    return {wb:wb,nome:'Inadimplencia_'+(gestor?nomeArquivo(gestor)+'_':'')+hojeISO()+'.xlsx',resumo:{total:tot,clientes:porCliente.length,regua:porCliente.filter(function(g){return g['Entra na régua']==='Sim';}).length,semZap:porCliente.filter(function(g){return !g['WhatsApp (ChatLabs)'];}).length,marcas:resumo}};
   }
 
   /* ---------- janela "Relatórios do dia" ---------- */
@@ -15313,14 +15356,15 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     if(!listaClientes().length){ aviso('Os dados ainda estão carregando. Tente de novo em alguns segundos.'); return; }
     var txt=btn?btn.textContent:''; if(btn){ btn.disabled=true; btn.textContent='Gerando…'; }
     try{
-      var r=qual==='inad'?await montarInad():montarClientes();
+      var g=(document.getElementById('rel-gestor')||{}).value||'';
+      var r=qual==='inad'?await montarInad(g):montarClientes(g);
       XLSX.writeFile(r.wb,r.nome,{compression:true});
       aviso('Planilha '+r.nome+' baixada','ok');
     }catch(e){ console.warn('[relatorios]',e); aviso('Não foi possível gerar a planilha. Detalhes no console (F12).'); }
     finally{ if(btn){ btn.disabled=false; btn.textContent=txt; } }
   }
   window.relBaixar=baixar;
-  window.relMontar={clientes:montarClientes,inad:montarInad,whatsapp:whatsapp}; // usado nos testes
+  window.relMontar={clientes:montarClientes,inad:montarInad,whatsapp:whatsapp,gestores:gestoresDisponiveis}; // usado nos testes
   window.relAbrir=function(){
     var old=document.getElementById('rel-modal'); if(old) old.remove();
     var nCli=listaClientes().filter(function(c){ return c&&c.CNPJ&&!((window._arquivados||new Set()).has(c.CNPJ)); }).length;
@@ -15329,9 +15373,11 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     md.onclick=function(e){ if(e.target===md) md.remove(); };
     var card=function(tit,sub,qual,ic){ return '<div class="panel" style="padding:1rem 1.1rem;margin-bottom:.8rem;display:flex;gap:.9rem;align-items:center;flex-wrap:wrap"><div style="font-size:1.6rem;line-height:1">'+ic+'</div><div style="flex:1;min-width:200px"><div style="font-weight:600">'+tit+'</div><div style="font-size:.78rem;color:var(--ink-muted);margin-top:.15rem">'+sub+'</div></div><button class="btn btn-primary btn-sm" onclick="relBaixar(\''+qual+'\',this)">⬇ Baixar planilha</button></div>'; };
     md.innerHTML='<div class="modal" style="max-width:600px"><div class="modal-head"><div class="modal-title">Relatórios do dia</div><button class="close-btn" onclick="document.getElementById(\'rel-modal\').remove()">×</button></div><div class="modal-body">'+
-      '<p style="margin:0 0 1rem;font-size:.86rem;color:var(--ink-muted)">Planilhas em Excel com os dados de agora, prontas para importar no ChatLabs. Baixe uma vez por dia.</p>'+
-      card('Clientes e compras',esc(nCli+' clientes · cadastro, WhatsApp e quanto cada um comprou em cada coleção de cada marca'),'clientes','👥')+
-      card('Inadimplência por marca',esc(nInad+' registros · '+brl(vInad)+' em aberto · aba por marca, uma linha por cliente e as tags da régua'),'inad','📑')+
+      '<p style="margin:0 0 .8rem;font-size:.86rem;color:var(--ink-muted)">Planilhas em Excel com os dados de agora, prontas para importar no ChatLabs, com uma aba para cada marca e o gestor responsável. Baixe uma vez por dia.</p>'+
+      '<label style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.9rem;font-size:.86rem"><b>Gestor</b><select id="rel-gestor" class="select" style="min-width:0;max-width:100%"><option value="">Todos os gestores (todas as marcas)</option>'+
+        gestoresDisponiveis().map(function(g){ var ms=marcasNaOrdem().filter(function(m){ return m.gestor===g; }).map(function(m){ return m.nome; }); return '<option value="'+esc(g)+'">'+esc(g+' · '+ms.join(', '))+'</option>'; }).join('')+'</select></label>'+
+      card('Clientes e compras',esc(nCli+' clientes · uma aba por marca com o gestor, o cadastro, o WhatsApp e quanto cada loja comprou em cada coleção'),'clientes','👥')+
+      card('Inadimplência por marca',esc(nInad+' registros · '+brl(vInad)+' em aberto · uma aba por marca com o gestor, uma linha por cliente e as tags da régua'),'inad','📑')+
       '<div id="rel-velho"></div>'+
       '<div style="font-size:.74rem;color:var(--ink-muted);margin-top:.4rem">As planilhas têm CNPJ e telefone dos clientes: use só para o trabalho e não compartilhe fora da equipe. Antes de importar a inadimplência, dê baixa nos pagamentos do dia.</div>'+
       '</div></div>';
