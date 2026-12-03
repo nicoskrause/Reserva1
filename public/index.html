@@ -3159,6 +3159,149 @@ tr:last-child td{border-bottom:none}
   </div>
 </div>
 
+<!-- Perfumes Reserva (marca própria; cópia da tela da Ankor) -->
+<div class="page" id="page-perfumes" style="display:none">
+  <!-- topbar da marca -->
+  <div class="topbar" style="padding:.75rem 1.5rem">
+    <div style="display:flex;align-items:center;gap:.75rem">
+      <div style="font-family:var(--serif);font-size:1.3rem;font-weight:400">Perfumes Reserva</div>
+      <span class="badge blue" style="font-size:.65rem">Masculino</span>
+    </div>
+    <div class="topbar-actions">
+      <div id="perfumes-topbar-extra"></div>
+    </div>
+  </div>
+  <!-- sub-tabs da marca -->
+  <div class="tabs" style="padding:0 1.5rem;background:var(--bg-card);border-bottom:1px solid var(--line);margin-bottom:0" id="perfumes-tabs">
+    <button class="tab active" onclick="switchMarcaTab('perfumes','dashboard')">Dashboard</button>
+    <button class="tab" onclick="switchMarcaTab('perfumes','clientes')">Clientes</button>
+    <button class="tab" onclick="switchMarcaTab('perfumes','compras')">Compras</button>
+    <button class="tab" onclick="switchMarcaTab('perfumes','metas')">Metas</button>
+    <button class="tab" onclick="switchMarcaTab('perfumes','ltv')">Ranking LTV</button>
+    <button class="tab" onclick="switchMarcaTab('perfumes','bi')">BI / Análises</button>
+  </div>
+  <!-- sub-painéis -->
+  <div id="perfumes-sub-dashboard" class="page-content marca-sub active-sub">
+    <div class="kpi-grid" id="perfumes-kpi-grid"></div>
+    <div style="margin-bottom:1.5rem">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:.75rem">
+        <div style="font-family:var(--serif);font-size:1.05rem">Atingimento por coleção</div>
+        <span style="font-size:.72rem;color:var(--ink-muted)">Metas configuradas</span>
+      </div>
+      <div class="panel"><div id="perfumes-meta-list" class="meta-list"></div></div>
+    </div>
+    <div class="grid-3" style="margin-bottom:1rem">
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Evolução por coleção</div><span class="badge">R$ totais</span></div>
+        <div class="chart-wrap"><canvas id="perfumes-chart-ev"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Top cidades</div><span class="badge">Faturamento</span></div>
+        <div class="chart-wrap"><canvas id="perfumes-chart-cid"></canvas></div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Top 10 Clientes (LTV)</div></div>
+        <div class="table-wrap"><table><thead><tr><th>#</th><th>Cliente</th><th>Cidade</th><th style="text-align:right">LTV</th></tr></thead><tbody id="perfumes-top-body"></tbody></table></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Insights</div><span class="badge gold">Auto</span></div>
+        <div id="perfumes-insights-list"></div>
+      </div>
+    </div>
+  </div>
+  <div id="perfumes-sub-clientes" class="marca-sub" style="display:none">
+    <div class="topbar" style="border-top:1px solid var(--line)"><h1 style="font-size:1rem">&nbsp;</h1><div class="topbar-actions"><button class="btn btn-secondary btn-sm" onclick="exportarClientes()">Exportar CSV</button><button class="btn btn-primary" onclick="abrirNovoCliente()">+ Novo cliente</button></div></div>
+    <div class="page-content">
+      <div class="toolbar">
+        <input type="text" class="search" id="perfumes-search-cli" placeholder="Buscar por nome, CNPJ, cidade..." oninput="renderMarcaCli('perfumes')">
+        <select class="select" id="perfumes-filter-cidade" onchange="renderMarcaCli('perfumes')"><option value="">Todas as cidades</option></select>
+        <select class="select" id="perfumes-filter-status" onchange="renderMarcaCli('perfumes')"><option value="">Todos</option><option value="ativo">Com compras</option><option value="nunca">Sem compras</option></select>
+      </div>
+      <div class="info-bar" id="perfumes-info-cli"></div>
+      <div class="panel" style="padding:0"><div class="table-wrap" style="max-height:65vh"><table><thead><tr><th>Loja</th><th>CNPJ</th><th>Cidade</th><th>Telefone</th><th style="text-align:right">LTV</th><th>Status</th><th></th></tr></thead><tbody id="perfumes-cli-body"></tbody></table></div></div>
+    </div>
+  </div>
+  <div id="perfumes-sub-compras" class="marca-sub" style="display:none">
+    <div class="topbar" style="border-top:1px solid var(--line)"><h1 style="font-size:1rem">&nbsp;</h1><div class="topbar-actions"><button class="btn btn-secondary btn-sm" onclick="exportarCompras()">⬇ Exportar planilha</button><button class="btn btn-primary" onclick="abrirNovaCompra()">+ Novo registro</button></div></div>
+    <div class="page-content">
+      <div class="toolbar"><input type="text" class="search" id="perfumes-search-comp" placeholder="Buscar cliente..." oninput="renderMarcaCompras('perfumes')"><button class="btn btn-secondary btn-sm" style="margin-left:.6rem" onclick="document.getElementById('fc-file-perfumes').click()">⬆ Importar vendas gerais</button><input type="file" id="fc-file-perfumes" accept=".xls,.xlsx" style="display:none" onchange="importForecast(event,'perfumes')"><button class="btn btn-secondary btn-sm" style="margin-left:.4rem" onclick="abrirColecoesMarca('perfumes')">⚙ Coleções</button></div>
+      <div class="info-bar" id="perfumes-info-comp"></div>
+      <div style="background:var(--blue-soft);color:var(--blue);padding:.65rem .9rem;border-radius:7px;margin-bottom:.9rem;font-size:.79rem"><strong>Dica:</strong> Clique em qualquer célula numérica para editar. Tab navega entre células.</div>
+      <div class="editable-table"><div class="table-wrap" style="max-height:66vh"><table>
+        <thead id="perfumes-comp-thead"></thead>
+        <tbody id="perfumes-comp-body"></tbody>
+      </table></div></div>
+    </div>
+  </div>
+  <div id="perfumes-sub-rankings" class="marca-sub" style="display:none">
+    <div class="topbar" style="border-top:1px solid var(--line)"><h1 style="font-size:1rem">&nbsp;</h1><div class="topbar-actions"><select class="select" id="perfumes-ranking-tipo" onchange="renderMarcaRankings('perfumes')"><option value="geral">Ranking Geral (LTV)</option></select></div></div>
+    <div class="page-content">
+      <div class="info-bar" id="perfumes-info-rank"></div>
+      <div class="panel" style="padding:0"><div class="table-wrap" style="max-height:74vh"><table><thead><tr><th style="width:55px">#</th><th>Cliente</th><th>Cidade</th><th style="text-align:right">Valor</th><th style="width:180px">Participação</th></tr></thead><tbody id="perfumes-rank-body"></tbody></table></div></div>
+    </div>
+  </div>
+  <div id="perfumes-sub-metas" class="marca-sub" style="display:none">
+    <div class="page-content">
+      <div id="perfumes-metas-content"></div>
+    </div>
+  </div>
+  <div id="perfumes-sub-ltv" class="marca-sub" style="display:none">
+    <div class="page-content">
+      <div class="ltv-kpi-row" id="perfumes-ltv-kpis"></div>
+      <div style="display:grid;grid-template-columns:2fr 1fr;gap:1rem;margin-bottom:1rem">
+        <div class="panel"><div class="panel-head"><div class="panel-title">Top Clientes — Evolução</div></div><div class="ltv-chart-wrap"><canvas id="perfumes-ltv-chart-ev"></canvas></div></div>
+        <div class="panel"><div class="panel-head"><div class="panel-title">Distribuição de Constância</div></div><div class="ltv-chart-wrap"><canvas id="perfumes-ltv-chart-dist"></canvas></div></div>
+      </div>
+      <div class="panel" style="padding:0">
+        <div style="padding:.9rem 1.1rem;border-bottom:1px solid var(--line);display:flex;justify-content:space-between">
+          <div style="font-family:var(--serif);font-size:.98rem">Clientes por Constância</div>
+          <span style="font-size:.72rem;color:var(--ink-muted)"> 9  6-8  3-5  1-2</span>
+        </div>
+        <div class="ltv-row header" style="grid-template-columns:32px 28px 1fr 90px 80px 80px 70px 80px">
+          <div></div><div>#</div><div>Cliente</div><div style="text-align:right">LTV</div><div style="text-align:right">Média</div><div style="text-align:right">Constância</div><div>Crescimento</div><div>Coleções</div>
+        </div>
+        <div id="perfumes-ltv-body" style="max-height:55vh;overflow-y:auto"></div>
+      </div>
+    </div>
+  </div>
+  <div id="perfumes-sub-bi" class="marca-sub" style="display:none">
+    <div class="bi-filters" style="position:relative;top:0">
+      <div class="bi-filter-group"><span>Coleções:</span><select id="perfumes-bi-col-filter" multiple size="1" style="height:34px;min-width:140px"><option value="__todas__" selected>Todas</option></select></div>
+      <div class="bi-filter-group"><span>Cidade:</span><select id="perfumes-bi-cidade-filter"><option value="">Todas</option></select></div>
+      <button class="btn btn-secondary btn-sm" onclick="renderMarcaBI('perfumes')">Atualizar</button>
+    </div>
+    <div class="page-content">
+      <div class="bi-kpi-row" id="perfumes-bi-kpis"></div>
+      <div class="bi-grid-3" style="margin-bottom:1rem">
+        <div class="bi-panel"><div class="bi-panel-head"><div class="bi-panel-title">Evolução por Coleção</div></div><div class="bi-chart-wrap"><canvas id="perfumes-bi-chart-ev"></canvas></div></div>
+        <div class="bi-panel"><div class="bi-panel-head"><div class="bi-panel-title">Top Cidades</div></div><div class="bi-chart-wrap"><canvas id="perfumes-bi-chart-cidades"></canvas></div></div>
+      </div>
+      <div class="bi-panel" style="margin-bottom:1rem">
+        <div class="bi-panel-head"><div class="bi-panel-title">Meta por Coleção</div></div>
+        <div class="bi-chart-wrap"><canvas id="perfumes-bi-chart-meta"></canvas></div>
+      </div>
+      <div class="bi-grid-2">
+        <div class="bi-panel"><div class="bi-panel-head"><div class="bi-panel-title">Ranking Clientes (LTV)</div></div><div id="perfumes-bi-rank-list" style="max-height:320px;overflow-y:auto"></div></div>
+        <div class="bi-panel"><div class="bi-panel-head"><div class="bi-panel-title">Comparativo Coleções</div></div><div class="bi-chart-tall"><canvas id="perfumes-bi-chart-comp"></canvas></div></div>
+      </div>
+    </div>
+  </div>
+  <div id="perfumes-sub-crm" class="marca-sub" style="display:none">
+    <div style="padding:.75rem 1.5rem;background:var(--bg-card);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem">
+      <div style="display:flex;gap:.3rem;background:var(--bg-soft);padding:.3rem;border-radius:8px">
+        <button class="crm-tab active" id="perfumes-crm-tab-prospeccao" onclick="switchMarcaCrmTab('perfumes','prospeccao')">Prospecção</button>
+        <button class="crm-tab" id="perfumes-crm-tab-ativos" onclick="switchMarcaCrmTab('perfumes','ativos')">Pipeline Ativos</button>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="abrirModalMarcaCRM('perfumes')">+ Adicionar</button>
+    </div>
+    <div style="overflow-x:auto;padding:1rem 1.5rem">
+      <div id="perfumes-crm-cols" style="display:flex;gap:.75rem;min-width:max-content;padding-bottom:.5rem"></div>
+    </div>
+  </div>
+</div>
+
 <!-- ESCRITÓRIO OPS -->
 <div class="page" id="page-pedidos">
   <div class="topbar">
@@ -3217,6 +3360,7 @@ tr:last-child td{border-bottom:none}
               <option value="nike">Nike Moda</option>
               
               <option value="matteo">Nike Serra</option>
+          <option value="perfumes">Perfumes Reserva</option>
             </select>
             <div id="ped-marca-badge" style="margin-top:.3rem;height:1.4rem"></div>
           </div>
@@ -3274,6 +3418,7 @@ tr:last-child td{border-bottom:none}
               <option value="nike">Nike Moda</option>
           
           <option value="matteo">Nike Serra</option>
+          <option value="perfumes">Perfumes Reserva</option>
         </select>
         <select class="select" id="ped-filter-gestor" onchange="renderPedLista()">
           <option value="">Todos os gestores</option>
@@ -6243,7 +6388,7 @@ function pedOnMarcaChange(){
   const badge=document.getElementById('ped-marca-badge');
   if(!badge) return;
   if(!mid){badge.innerHTML='';return;}
-  const nomes={'reserva':'Reserva','reservago':'Reserva Go','oficina':'Oficina','foxton':'Foxton','ankor':'Ankor','aramis':'Aramis','urban':'Urban','cacay':'Cacay','indesense':'Indesense','lofty':'Aramis Calçados','nike':'Nike Moda','aramisnext':'Aramis Next','matteo':'Nike Serra'};
+  const nomes={'reserva':'Reserva','reservago':'Reserva Go','oficina':'Oficina','foxton':'Foxton','ankor':'Ankor','aramis':'Aramis','urban':'Urban','cacay':'Cacay','indesense':'Indesense','lofty':'Aramis Calçados','nike':'Nike Moda','aramisnext':'Aramis Next','matteo':'Nike Serra','perfumes':'Perfumes Reserva'};
   badge.innerHTML=`<button class="btn btn-ghost btn-sm" style="color:var(--gold-deep);font-size:.75rem" onclick="navToMarca('${mid}')">↗ Ir para dashboard ${nomes[mid]||mid}</button>`;
 }
 
@@ -6339,7 +6484,7 @@ function renderPedLista(){
     body.innerHTML='<div style="padding:2.5rem;text-align:center;color:var(--ink-muted)">Nenhum pedido encontrado.<br><button class="btn btn-primary" style="margin-top:.75rem" onclick="pedSwitchTab(\'novo\')">+ Novo Pedido</button></div>';
     return;
   }
-  const nomesMarcas={'reserva':'Reserva','reservago':'Reserva Go','oficina':'Oficina','foxton':'Foxton','ankor':'Ankor','aramis':'Aramis','urban':'Urban','cacay':'Cacay','indesense':'Indesense','lofty':'Aramis Calçados','nike':'Nike Moda','aramisnext':'Aramis Next','matteo':'Nike Serra'};
+  const nomesMarcas={'reserva':'Reserva','reservago':'Reserva Go','oficina':'Oficina','foxton':'Foxton','ankor':'Ankor','aramis':'Aramis','urban':'Urban','cacay':'Cacay','indesense':'Indesense','lofty':'Aramis Calçados','nike':'Nike Moda','aramisnext':'Aramis Next','matteo':'Nike Serra','perfumes':'Perfumes Reserva'};
   body.innerHTML=filtrados.map(p=>{
     const marcaNome=nomesMarcas[p.marca]||p.marca||'—';
     const marcaLink=p.marca?`<span class="ped-badge-col" style="cursor:pointer;background:var(--gold-soft);color:var(--gold-deep)" onclick="navToMarca('${p.marca}')" title="Ir para dashboard ${marcaNome}">${marcaNome} ↗</span>`:`<span style="color:var(--ink-muted);font-size:.75rem">—</span>`;
@@ -6367,7 +6512,7 @@ function pedVerDetalhe(id){
     <td style="text-align:right;padding:.45rem .7rem;font-family:var(--mono)">${fmtBRL(i.vunit)}</td>
     <td style="text-align:right;padding:.45rem .7rem;font-family:var(--mono);font-weight:600">${fmtBRL(i.vtotal)}</td>
   </tr>`).join('');
-  const nomesMarcasDet={'reserva':'Reserva','reservago':'Reserva Go','oficina':'Oficina','foxton':'Foxton','ankor':'Ankor','aramis':'Aramis','urban':'Urban','cacay':'Cacay','indesense':'Indesense','lofty':'Aramis Calçados','nike':'Nike Moda','aramisnext':'Aramis Next','matteo':'Nike Serra'};
+  const nomesMarcasDet={'reserva':'Reserva','reservago':'Reserva Go','oficina':'Oficina','foxton':'Foxton','ankor':'Ankor','aramis':'Aramis','urban':'Urban','cacay':'Cacay','indesense':'Indesense','lofty':'Aramis Calçados','nike':'Nike Moda','aramisnext':'Aramis Next','matteo':'Nike Serra','perfumes':'Perfumes Reserva'};
   const html=`<div style="margin-bottom:.75rem">
     <strong style="font-size:1rem">${p.nomeCli}</strong><br>
     <span style="font-size:.78rem;color:var(--ink-muted)">${p.cnpj} · ${p.colecao} · ${p.data}</span>
@@ -6615,7 +6760,7 @@ function clientesMarca(mid){ var mc=(typeof MARCAS_CONFIG!=='undefined'?MARCAS_C
   var nz=function(x){return String(x||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');}; var R=mc.regiao;
   return clientes.filter(function(c){ return R.indexOf(nz(c.Cidade))>=0; }); }
 window.clientesMarca=clientesMarca;
-const MARCAS_CONFIG = [{"id": "reserva", "nome": "Reserva", "pub": "M", "emoji": "🟦", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27", "Perfumes "]}, {"id": "reservago", "nome": "Reserva Go", "pub": "M", "emoji": "🟦", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27", "Perfumes "]}, {"id": "oficina", "nome": "Oficina", "pub": "M", "emoji": "🟦", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27", "Perfumes "]}, {"id": "foxton", "nome": "Foxton", "pub": "M", "emoji": "🟦", "cols": ["Alto verão 25", "Inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Verão 27", "Perfumes "]}, {"id": "ankor", "nome": "Ankor", "pub": "M", "emoji": "🟦", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27", "Perfumes "]}, {"id": "aramis", "nome": "Aramis", "pub": "M", "emoji": "🟦", "cols": ["Verão 26", "Inverno 26", "Verão 27"]}, {"id": "urban", "nome": "Urban", "pub": "M", "emoji": "🟦", "cols": ["Verão 26", "Inverno 26", "Verão 27"]}, {"id": "cacay", "nome": "Cacay", "pub": "F", "emoji": "🟣", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27"]}, {"id": "indesense", "nome": "Indesense", "pub": "F", "emoji": "🩷", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27"]}, {"id": "lofty", "nome": "Lofty", "pub": "F", "emoji": "🟣", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27"]}, {"id": "matteo", "nome": "Nike Serra", "pub": "U", "regiao": ["caxias do sul","gramado","bento goncalves","farroupilha","canela","lagoa vermelha","flores da cunha","antonio prado","vacaria","serafina correa","casca","guapore","carlos barbosa","sao marcos","nova prata","veranopolis","picada cafe","nova roma do sul","sao francisco de paula","garibaldi","nova bassano"], "emoji": "🟤", "cols": ["Spring 27","Summer 27","Fall 27","Holiday 27"]}, {"id": "nike", "nome": "Nike Moda", "pub": "U", "emoji": "⚫", "cols": ["Spring 27","Summer 27","Fall 27","Holiday 27"]}];
+const MARCAS_CONFIG = [{"id": "reserva", "nome": "Reserva", "pub": "M", "emoji": "🟦", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27", "Perfumes "]}, {"id": "reservago", "nome": "Reserva Go", "pub": "M", "emoji": "🟦", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27", "Perfumes "]}, {"id": "oficina", "nome": "Oficina", "pub": "M", "emoji": "🟦", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27", "Perfumes "]}, {"id": "foxton", "nome": "Foxton", "pub": "M", "emoji": "🟦", "cols": ["Alto verão 25", "Inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Verão 27", "Perfumes "]}, {"id": "ankor", "nome": "Ankor", "pub": "M", "emoji": "🟦", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27", "Perfumes "]}, {"id": "aramis", "nome": "Aramis", "pub": "M", "emoji": "🟦", "cols": ["Verão 26", "Inverno 26", "Verão 27"]}, {"id": "urban", "nome": "Urban", "pub": "M", "emoji": "🟦", "cols": ["Verão 26", "Inverno 26", "Verão 27"]}, {"id": "cacay", "nome": "Cacay", "pub": "F", "emoji": "🟣", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27"]}, {"id": "indesense", "nome": "Indesense", "pub": "F", "emoji": "🩷", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27"]}, {"id": "lofty", "nome": "Lofty", "pub": "F", "emoji": "🟣", "cols": ["Alto verão 25", "Inverno 25", "Alto inverno 25", "Verão 26", "Alto verão 26", "Inverno 26", "Alto Inv 26", "Verão 27"]}, {"id": "matteo", "nome": "Nike Serra", "pub": "U", "regiao": ["caxias do sul","gramado","bento goncalves","farroupilha","canela","lagoa vermelha","flores da cunha","antonio prado","vacaria","serafina correa","casca","guapore","carlos barbosa","sao marcos","nova prata","veranopolis","picada cafe","nova roma do sul","sao francisco de paula","garibaldi","nova bassano"], "emoji": "🟤", "cols": ["Spring 27","Summer 27","Fall 27","Holiday 27"]}, {"id": "nike", "nome": "Nike Moda", "pub": "U", "emoji": "⚫", "cols": ["Spring 27","Summer 27","Fall 27","Holiday 27"]}, {"id": "perfumes", "nome": "Perfumes Reserva", "pub": "M", "emoji": "🟦", "cols": ["Verão 27", "Inverno 27"]}];
 
 // Estado por marca
 const marcaState = {};
@@ -6630,7 +6775,7 @@ MARCAS_CONFIG.forEach(m => {
 
 // ── Gestor responsável por cada marca (mude aqui p/ reorganizar o menu) ──
 const GESTOR_POR_MARCA = {
-  reserva:'Mauricio', reservago:'Mauricio', oficina:'Mauricio',
+  reserva:'Mauricio', reservago:'Mauricio', oficina:'Mauricio', perfumes:'Mauricio',
   aramis:'Vainer', urban:'Vainer', lofty:'Vainer',
   cacay:'Nina', indesense:'Nina',
   nike:'Showroom', matteo:'Franco'
@@ -7779,7 +7924,7 @@ function renderEscritorio() {
   if(c2){if(escChartCid2)escChartCid2.destroy();escChartCid2=new Chart(c2,{type:'doughnut',data:{labels:topCid.map(c=>c[0]),datasets:[{data:topCid.map(c=>c[1]),backgroundColor:[_tc('--primary'),_tc('--accent-text'),_tc('--success'),_tc('--accent-text'),_tc('--warning'),_tc('--error'),_tc('--text-secondary'),_tc('--border')]}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{font:{size:10},boxWidth:10}}}}});}
 
   // Gráfico resultado por marca (pedidos)
-  const marcasNomes={'reserva':'Reserva','reservago':'Reserva Go','oficina':'Oficina','foxton':'Foxton','ankor':'Ankor','aramis':'Aramis','urban':'Urban','cacay':'Cacay','indesense':'Indesense','lofty':'Aramis Calçados','nike':'Nike Moda','aramisnext':'Aramis Next','matteo':'Nike Serra'};
+  const marcasNomes={'reserva':'Reserva','reservago':'Reserva Go','oficina':'Oficina','foxton':'Foxton','ankor':'Ankor','aramis':'Aramis','urban':'Urban','cacay':'Cacay','indesense':'Indesense','lofty':'Aramis Calçados','nike':'Nike Moda','aramisnext':'Aramis Next','matteo':'Nike Serra','perfumes':'Perfumes Reserva'};
   const pedMarca={};
   Object.keys(marcasNomes).forEach(m=>pedMarca[m]=0);
   (typeof pedidos!=='undefined'?pedidos:[]).forEach(p=>{if(p.marca&&pedMarca[p.marca]!==undefined) pedMarca[p.marca]+=p.totalGeral||0;});
@@ -8169,7 +8314,7 @@ function renderEscBI(){
   }
 
   // Chart marcas (pedidos)
-  const marcasNomes={'reserva':'Reserva','reservago':'Reserva Go','oficina':'Oficina','foxton':'Foxton','ankor':'Ankor','aramis':'Aramis','urban':'Urban','cacay':'Cacay','indesense':'Indesense','lofty':'Aramis Calçados','nike':'Nike Moda','aramisnext':'Aramis Next','matteo':'Nike Serra'};
+  const marcasNomes={'reserva':'Reserva','reservago':'Reserva Go','oficina':'Oficina','foxton':'Foxton','ankor':'Ankor','aramis':'Aramis','urban':'Urban','cacay':'Cacay','indesense':'Indesense','lofty':'Aramis Calçados','nike':'Nike Moda','aramisnext':'Aramis Next','matteo':'Nike Serra','perfumes':'Perfumes Reserva'};
   const pedMarca={};
   Object.keys(marcasNomes).forEach(m=>pedMarca[m]=0);
   (typeof pedidos!=='undefined'?pedidos:[]).forEach(p=>{if(p.marca&&pedMarca[p.marca]!==undefined)pedMarca[p.marca]+=p.totalGeral||0;});
@@ -8204,7 +8349,7 @@ function renderEscBI(){
 const MARCAS_NOMES_DG = {
   reserva:'Reserva', reservago:'Reserva Go', oficina:'Oficina',
   foxton:'Foxton', ankor:'Ankor', aramis:'Aramis', urban:'Urban',
-  cacay:'Cacay', indesense:'Indesense', lofty:'Aramis Calçados', nike:'Nike Moda', aramisnext:'Aramis Next', matteo:'Nike Serra'
+  cacay:'Cacay', indesense:'Indesense', lofty:'Aramis Calçados', nike:'Nike Moda', aramisnext:'Aramis Next', matteo:'Nike Serra', perfumes:'Perfumes Reserva'
 };
 
 function getAllDemandas(filtroMarca, filtroStatus, filtroTopico){
@@ -8770,6 +8915,7 @@ function loadNotas(){ var fr=document.getElementById('frame-notas'); if(!fr||fr.
               <option value="nike">Nike Moda</option>
         
         <option value="matteo">Nike Serra</option>
+          <option value="perfumes">Perfumes Reserva</option>
       </select>
       <select class="select" id="dg-filtro-status" onchange="renderDemandasGeral()" style="font-size:.8rem">
         <option value="">Todos os status</option>
@@ -8897,7 +9043,7 @@ document.addEventListener('keydown',function(e){ if(e.key==='Escape') iaFechar()
 <script>
 /* ═══════════ GESTÃO DE PÓS-VENDAS (customizável) ═══════════ */
 const PV_GROUPS=[
-  {key:'reserva', nome:'Reserva', marcas:['Reserva','Oficina','Reserva Go']},
+  {key:'reserva', nome:'Reserva', marcas:['Reserva','Oficina','Reserva Go','Perfumes Reserva']},
   {key:'aramis',  nome:'Aramis',  marcas:['Aramis','Aramis Calçados','Urban']},
   {key:'cacay',   nome:'Cacay',   marcas:['Cacay','Lofty']},
   {key:'foxton',  nome:'Foxton',  marcas:['Foxton']},
@@ -15183,7 +15329,7 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     XLSX.utils.book_append_sheet(wb,aba(resumo,['Gestor','Marca','Clientes que compraram','Total vendido (R$)','Coleção mais recente com venda','Clientes nessa coleção','Valor nessa coleção (R$)'],moeda,{'Gestor':12,'Marca':14,'Clientes que compraram':12,'Total vendido (R$)':18,'Coleção mais recente com venda':20,'Clientes nessa coleção':12,'Valor nessa coleção (R$)':20}),nomeAba('Resumo por marca',usadas));
     // uma aba por marca: cada coleção da marca vira uma coluna
     ordem.forEach(function(m){
-      if(!porMarca[m.id].length) return;
+      if(!porMarca[m.id].length&&m.foraDoMenu) return; // marca do menu sempre tem aba (mesmo sem venda ainda)
       var cols=['Marca','Gestor','Loja','Razão social','CNPJ','Cidade','UF','Telefone','WhatsApp (ChatLabs)','E-mail','Vendedor(es)','Total na marca (R$)','Coleções compradas','Última coleção comprada'].concat(m.cols);
       XLSX.utils.book_append_sheet(wb,aba(porMarca[m.id].sort(porValor('Total na marca (R$)')),cols,function(h){ return moeda(h)||m.cols.indexOf(h)>=0; },W),nomeAba(m.nome,usadas));
     });
@@ -15197,7 +15343,7 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
       ['Clientes na planilha',cadastro.length],['Clientes que já compraram',ativos],['Arquivados (fora da planilha)',arquivados],['Sem WhatsApp reconhecido',semZap],
       ['',''],
       ['Aba "Resumo por marca"','Uma linha por marca com o gestor responsável, quantos clientes compraram, o total vendido e a coleção mais recente com venda.'],
-      ['Abas com o nome de cada marca','Os clientes que já compraram a marca, com o gestor dela, o cadastro e o valor de cada coleção (uma coluna por coleção). Marca sem nenhuma venda não ganha aba (aparece no resumo com zero).'],
+      ['Abas com o nome de cada marca','Os clientes que já compraram a marca, com o gestor dela, o cadastro e o valor de cada coleção (uma coluna por coleção). Toda marca do menu tem a sua aba, mesmo sem venda ainda (fica só com o cabeçalho).'],
       ['Gestor','O mesmo gestor que aparece no menu do sistema (pode ser trocado em Configurações).'],
       ['Aba "'+(gestor?'Clientes do gestor':'Todos os clientes')+'"',gestor?'Os clientes que compraram alguma marca deste gestor.':'Todo o cadastro, inclusive quem ainda não comprou, com as marcas e os gestores de cada loja.'],
       ['Aba "Compras (lista)"','Uma linha por compra (gestor + marca + coleção + loja), boa para filtrar e fazer tabela dinâmica.'],
