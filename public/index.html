@@ -8949,9 +8949,14 @@ function loadNotas(){ var fr=document.getElementById('frame-notas'); if(!fr||fr.
   <div style="padding:0 1.5rem;background:var(--bg-card);border-bottom:1px solid var(--line)" id="inad-tabs">
     <button class="tab active" data-inadtab="painel" onclick="inadTab('painel')">Painel</button>
     <button class="tab" data-inadtab="cobrar" onclick="inadTab('cobrar')">📞 Cobrar hoje</button>
+    <button class="tab" data-inadtab="acordos" onclick="inadTab('acordos')">📑 Acordos em andamento</button>
     <button class="btn btn-secondary btn-sm" style="float:right;margin:.45rem 0" onclick="relAbrir()" title="Planilha de inadimplência por marca para o ChatLabs">⬇ Relatórios do dia</button>
   </div>
   <iframe id="frame-inad" title="Inadimplencia" style="width:100%;height:calc(100vh - 50px);border:none;display:block;background:var(--background)"></iframe>
+  <div id="inad-acordos" style="display:none">
+    <div class="topbar"><h1>Acordos em andamento</h1><div class="topbar-actions"><button class="btn btn-secondary btn-sm" onclick="renderAcordos()">↻ Atualizar</button></div></div>
+    <div class="page-content" id="acordos-content"></div>
+  </div>
   <div id="inad-cobrar" style="display:none">
     <div class="topbar"><h1>Cobrar hoje</h1><div class="topbar-actions"><button class="btn btn-secondary btn-sm" onclick="renderCobrar()">↻ Atualizar</button></div></div>
     <div class="page-content" id="cobrar-content"></div>
@@ -10053,6 +10058,7 @@ body.sb-collapsed .nav-item:hover::after{content:attr(data-tip);position:absolut
       {label:'Agenda',act:function(){closeCmdk();navToPage('agenda');try{renderAgenda();}catch(e){}}},
       {label:'Pipeline Comercial',act:function(){closeCmdk();navToPage('pipeline');loadFrame('frame-pipeline','pipeline');}},
       {label:'Inadimplência',act:function(){closeCmdk();navToPage('inadimplencia');loadFrame('frame-inad','inad');}},
+      {label:'Acordos em andamento (inadimplência)',act:function(){closeCmdk();navToPage('inadimplencia');inadTab('acordos');}},
       {label:'Protocolo de notas',act:function(){closeCmdk();navToPage('notas');loadNotas();}},
       {label:'Relatórios do dia (planilhas para o ChatLabs)',act:function(){closeCmdk();relAbrir();}},
       {label:'Pós-Vendas',act:function(){closeCmdk();navToPage('posvendas');try{loadPosVenda();}catch(e){}}}
@@ -10313,6 +10319,7 @@ body.sb-collapsed .nav-item:hover::after{content:attr(data-tip);position:absolut
     pipeline:function(){try{loadFrame('frame-pipeline','pipeline');}catch(e){}},
     inadimplencia:function(){try{loadFrame('frame-inad','inad');}catch(e){}},
     cobrar:function(){try{navToPage('inadimplencia');inadTab('cobrar');}catch(e){}},
+    acordos:function(){try{navToPage('inadimplencia');inadTab('acordos');}catch(e){}},
     crm:function(){try{switchCrmTab(crmTab);}catch(e){}},
     assistente:function(){try{iaCompras();}catch(e){}},
     posvendas:function(){try{loadPosVenda();}catch(e){}},
@@ -15475,6 +15482,8 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     XLSX.utils.book_append_sheet(wb,aba(resumo,['Gestor','Marca','Clientes','Valor em aberto (R$)','Entram na régua','Atraso leve (R$)','Atraso médio (R$)','Atraso grave (R$)','Crítico (R$)','Base atualizada em'],moeda,{'Gestor':12,'Marca':14,'Valor em aberto (R$)':18,'Atraso leve (R$)':16,'Atraso médio (R$)':16,'Atraso grave (R$)':16,'Crítico (R$)':16,'Base atualizada em':20}),nomeAba('Resumo por marca',usadas));
     // uma aba por marca (com o gestor responsável), depois a lista para o ChatLabs e todas juntas
     marcasInad.forEach(function(m){ XLSX.utils.book_append_sheet(wb,aba(porMarca[m.nome].sort(ord),cols,moeda,W),nomeAba(m.nome,usadas)); });
+    var acordos=await montarAcordos(gestor);
+    XLSX.utils.book_append_sheet(wb,abaAcordos(acordos),nomeAba('Acordos em andamento',usadas));
     XLSX.utils.book_append_sheet(wb,aba(porCliente,colsG,moeda,W),nomeAba('Por cliente (1 mensagem)',usadas));
     XLSX.utils.book_append_sheet(wb,aba(todas,cols,moeda,W),nomeAba('Todas as marcas',usadas));
     var velhos=marcasInad.filter(function(m){ return m.fonte!=='nuvem'; }).map(function(m){ return m.nome; });
@@ -15488,6 +15497,7 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
       ['Aba "Por cliente (1 mensagem)"','Uma linha por cliente, com todas as marcas somadas. É a lista para importar no ChatLabs (um cliente com várias marcas recebe uma mensagem só).'],
       ['Abas com o nome de cada marca','Uma linha por cliente em cada marca, com o gestor responsável pela marca, status, promessa, acordo e anotações do sistema.'],
       ['Gestor','O mesmo gestor que aparece no menu do sistema (pode ser trocado em Configurações). Na aba "Por cliente", a coluna Gestores junta os gestores das marcas em que o cliente deve.'],
+      ['Aba "Acordos em andamento"','Só os clientes com acordo que ainda tem parcela a pagar (ou status "Pagando acordo" sem parcelas cadastradas): parcelas pagas, próxima parcela, vencidas e quanto falta. Atrasados primeiro.'],
       ['Faixa e tag de faixa','Pelo vencimento mais antigo: D+3 a D+10 = cob_atraso_03_10; D+11 a D+30 = cob_atraso_11_30; D+31 a D+60 = cob_atraso_31_60; mais de 60 = cob_atraso_60mais. D+1 e D+2 são carência (sem tag).'],
       ['Tag de situação','cob_acordo_ativo = tem acordo ou status "Pagando acordo"; cob_promessa_pgto = promessa de pagamento ainda no prazo.'],
       ['Entra na régua','"Não" quando: em dia, situação interna, perdas/jurídico/CNPJ baixado, acordo em dia, promessa no prazo, ainda não venceu, carência ou mais de 60 dias (terceirizada, pelo Plano de Cobrança).'],
@@ -15498,6 +15508,101 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     ]),nomeAba('Leia-me',usadas));
     return {wb:wb,nome:'Inadimplencia_'+(gestor?nomeArquivo(gestor)+'_':'')+hojeISO()+'.xlsx',resumo:{total:tot,clientes:porCliente.length,regua:porCliente.filter(function(g){return g['Entra na régua']==='Sim';}).length,semZap:porCliente.filter(function(g){return !g['WhatsApp (ChatLabs)'];}).length,marcas:resumo}};
   }
+
+  /* ---------- 3) Acordos em andamento (aba na Inadimplência e na planilha) ---------- */
+  var PER={mensal:'Mensal',quinzenal:'Quinzenal',semanal:'Semanal'};
+  // Acordo em andamento = tem parcela ainda não paga, ou status "Pagando acordo" sem parcelas cadastradas
+  async function montarAcordos(gestor){
+    var og=ordemGestores(), pos=function(g){ var i=og.indexOf(g); return i<0?og.length:i; };
+    var ms=(await lerInad()).filter(function(m){ return !gestor||m.gestor===gestor; }).sort(function(a,b){ return pos(a.gestor)-pos(b.gestor); });
+    var contatos=await lerContatos(), acha=indiceClientes(), hj=hojeISO(), lim7=(function(){ var d=new Date(); d.setDate(d.getDate()+7); return d.toISOString().slice(0,10); })();
+    var linhas=[];
+    ms.forEach(function(m){ (m.dados||[]).forEach(function(c){
+      if(!c) return;
+      var parc=window._acParcelas?window._acParcelas(c):[], abertas=parc.filter(function(p){ return !p.paga; });
+      var semParcelas=!parc.length&&c.status==='pagando_acordo'&&N(c.valor)>0;
+      if(!abertas.length&&!semParcelas) return;
+      var venc=abertas.filter(function(p){ return p.data<hj; }), prox=abertas.filter(function(p){ return p.data>=hj; })[0]||null;
+      var pago=parc.filter(function(p){ return p.paga; }).reduce(function(s,p){ return s+p.valor; },0);
+      var falta=abertas.reduce(function(s,p){ return s+p.valor; },0), vVenc=venc.reduce(function(s,p){ return s+p.valor; },0);
+      var ach=acha(c), cli=ach.cli, tel=cli&&cli.Telefone&&cli.Telefone!=='undefined'?String(cli.Telefone):'', z=whatsapp(tel), contato=contatos[chaveCobrar(c)]||'';
+      var a=c.acordo||{};
+      linhas.push({_c:c,_mid:m.mid,_venc:venc.length,_prox:prox?prox.data:'',
+        'Marca':m.nome,'Gestor':m.gestor,'Cliente':c.cliente||'','Loja no cadastro':cli?(cli['Nome da Loja']||''):'','CNPJ':c.cnpj||(cli&&!/^(FC-|demo-)/.test(cli.CNPJ)?cli.CNPJ:''),
+        'Contato (nome)':contato,'Telefone':tel,'WhatsApp (ChatLabs)':z,
+        'Situação do acordo':semParcelas?'Sem parcelas cadastradas':(venc.length?'Atrasado: '+venc.length+' parcela'+(venc.length>1?'s':'')+' vencida'+(venc.length>1?'s':''):'Em dia'),
+        'Forma de pagamento':a.forma||'','Periodicidade':PER[a.periodo]||(a.periodo||''),'Início':br(a.inicio),
+        'Valor do acordo (R$)':N(a.valor)||'','Parcelas pagas':parc.length?(parc.length-abertas.length)+' de '+parc.length:'',
+        'Valor pago (R$)':Math.round(pago*100)/100||'','Falta pagar (R$)':Math.round((semParcelas?N(c.valor):falta)*100)/100,
+        'Parcelas vencidas':venc.length||'','Valor vencido (R$)':Math.round(vVenc*100)/100||'',
+        'Próxima parcela':prox?br(prox.data):'','Valor da próxima (R$)':prox?prox.valor:'','Vence nos próximos 7 dias':prox&&prox.data<=lim7?'Sim':'',
+        'Em aberto no sistema (R$)':Math.round(N(c.valor)*100)/100||'','Status no sistema':ST[c.status]||'A definir','Observações':[c.situacao,c.resposta,c.obs].filter(function(x){ return x&&String(x).trim()&&String(x).trim()!=='.'; }).join(' · ')});
+    }); });
+    // atrasados primeiro (maior valor vencido), depois pela data da próxima parcela
+    linhas.sort(function(a,b){ return ((b._venc?1:0)-(a._venc?1:0))||(N(b['Valor vencido (R$)'])-N(a['Valor vencido (R$)']))||String(a._prox||'9').localeCompare(String(b._prox||'9')); });
+    return linhas;
+  }
+  var COLS_ACORDO=['Marca','Gestor','Cliente','Loja no cadastro','CNPJ','Contato (nome)','Telefone','WhatsApp (ChatLabs)','Situação do acordo','Forma de pagamento','Periodicidade','Início','Valor do acordo (R$)','Parcelas pagas','Valor pago (R$)','Falta pagar (R$)','Parcelas vencidas','Valor vencido (R$)','Próxima parcela','Valor da próxima (R$)','Vence nos próximos 7 dias','Em aberto no sistema (R$)','Status no sistema','Observações'];
+  var W_ACORDO={'Marca':12,'Gestor':12,'Cliente':34,'Loja no cadastro':26,'CNPJ':20,'Contato (nome)':16,'Telefone':22,'WhatsApp (ChatLabs)':18,'Situação do acordo':30,'Forma de pagamento':18,'Periodicidade':12,'Início':12,'Valor do acordo (R$)':18,'Parcelas pagas':12,'Valor pago (R$)':16,'Falta pagar (R$)':16,'Parcelas vencidas':10,'Valor vencido (R$)':16,'Próxima parcela':14,'Valor da próxima (R$)':18,'Vence nos próximos 7 dias':12,'Em aberto no sistema (R$)':20,'Status no sistema':20,'Observações':50};
+  function abaAcordos(linhas){ return aba(linhas.map(function(r){ var o={}; COLS_ACORDO.forEach(function(k){ o[k]=r[k]; }); return o; }),COLS_ACORDO,function(h){ return /\(R\$\)$/.test(h); },W_ACORDO); }
+
+  // ----- aba "Acordos em andamento" na tela Inadimplência -----
+  var acFiltro={marca:'',sit:''};
+  async function renderAcordos(){
+    var el=document.getElementById('acordos-content'); if(!el) return;
+    if(!el.innerHTML) el.innerHTML='<div class="panel" style="padding:1.2rem">Carregando acordos…</div>';
+    try{
+      for(var t=0;t<25&&!window._db;t++) await new Promise(function(r){ setTimeout(r,200); });
+      var todas=await montarAcordos(''), hj=hojeISO();
+      var L=todas.filter(function(r){ return (!acFiltro.marca||r['Marca']===acFiltro.marca)&&(!acFiltro.sit||(acFiltro.sit==='atrasado'?r._venc>0:(acFiltro.sit==='7dias'?r['Vence nos próximos 7 dias']==='Sim':r._venc===0))); });
+      var soma=function(arr,k){ return arr.reduce(function(s,r){ return s+N(r[k]); },0); };
+      var atras=todas.filter(function(r){ return r._venc>0; }), em7=todas.filter(function(r){ return r['Vence nos próximos 7 dias']==='Sim'; });
+      var marcasL=[]; todas.forEach(function(r){ if(marcasL.indexOf(r['Marca'])<0) marcasL.push(r['Marca']); });
+      var h='<div class="md-kpis">'+
+        '<div class="md-kpi"><div class="md-kpi-ic">📑</div><div><div class="v">'+todas.length+'</div><div class="l">Acordos em andamento</div></div></div>'+
+        '<div class="md-kpi"><div class="md-kpi-ic">💰</div><div><div class="v" title="'+esc(brl(soma(todas,'Falta pagar (R$)')))+'">'+(typeof fmtK==='function'?fmtK(soma(todas,'Falta pagar (R$)')):brl(soma(todas,'Falta pagar (R$)')))+'</div><div class="l">Falta receber</div></div></div>'+
+        '<div class="md-kpi"><div class="md-kpi-ic">⚠️</div><div><div class="v" style="color:var(--red)">'+atras.length+'</div><div class="l">Com parcela vencida · '+esc(brl(soma(atras,'Valor vencido (R$)')))+'</div></div></div>'+
+        '<div class="md-kpi"><div class="md-kpi-ic">📅</div><div><div class="v">'+em7.length+'</div><div class="l">Vencem em 7 dias · '+esc(brl(soma(em7,'Valor da próxima (R$)')))+'</div></div></div>'+
+        '</div>';
+      h+='<div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:1rem 0 .6rem">'+
+        '<select class="select" onchange="acordosFiltro(\'marca\',this.value)"><option value="">Todas as marcas</option>'+marcasL.map(function(m){ return '<option'+(acFiltro.marca===m?' selected':'')+'>'+esc(m)+'</option>'; }).join('')+'</select>'+
+        '<select class="select" onchange="acordosFiltro(\'sit\',this.value)">'+[['','Todas as situações'],['atrasado','Com parcela vencida'],['7dias','Vencem em 7 dias'],['emdia','Em dia']].map(function(o){ return '<option value="'+o[0]+'"'+(acFiltro.sit===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>'+
+        '<span style="flex:1"></span><span style="font-size:.78rem;color:var(--ink-muted)">'+L.length+' acordo(s)</span></div>';
+      if(!L.length) h+='<div class="panel" style="padding:1.4rem;text-align:center;color:var(--ink-muted)">'+(todas.length?'Nenhum acordo com esse filtro.':'Nenhum acordo em andamento. Os acordos são cadastrados no Painel, em cada cliente.')+'</div>';
+      else h+='<div class="panel" style="padding:0"><div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Acordo</th><th>Parcelas</th><th>Próxima parcela</th><th style="text-align:right">Vencido</th><th style="text-align:right">Falta pagar</th></tr></thead><tbody>'+
+        L.map(function(r){
+          var p=String(r['Parcelas pagas']||'').split(' de '), pg=+p[0]||0, tot=+p[1]||0, pct=tot?Math.round(pg/tot*100):0;
+          var cont=[r['Contato (nome)'],r['WhatsApp (ChatLabs)']?'+'+r['WhatsApp (ChatLabs)']:''].filter(Boolean).join(' · ');
+          return '<tr style="'+(r._venc?'background:var(--red-soft,var(--error-soft))':'')+'">'+
+            '<td style="white-space:normal;min-width:200px"><b>'+esc(r['Cliente'])+'</b><div style="font-size:.74rem;color:var(--ink-muted)">'+esc(r['Marca'])+' · '+esc(r['Gestor']||'sem gestor')+(cont?' · '+esc(cont):'')+'</div></td>'+
+            '<td style="white-space:normal"><div>'+esc(r['Forma de pagamento']||'—')+(r['Periodicidade']?' · '+esc(r['Periodicidade']):'')+'</div><div style="font-size:.74rem;color:var(--ink-muted)">'+(r['Valor do acordo (R$)']?esc(brl(r['Valor do acordo (R$)']))+' desde '+esc(r['Início']||'—'):esc(r['Situação do acordo']))+'</div></td>'+
+            '<td>'+(tot?'<div style="font-size:.8rem">'+pg+' de '+tot+' pagas</div><div style="height:6px;background:var(--bg-soft);border-radius:4px;margin-top:4px;min-width:90px"><div style="height:6px;width:'+pct+'%;background:var(--primary);border-radius:4px"></div></div>':'—')+'</td>'+
+            '<td>'+(r['Próxima parcela']?esc(r['Próxima parcela'])+'<div style="font-size:.74rem;color:var(--ink-muted)">'+esc(brl(r['Valor da próxima (R$)']))+(r['Vence nos próximos 7 dias']?' · esta semana':'')+'</div>':'—')+'</td>'+
+            '<td style="text-align:right;'+(r._venc?'color:var(--red);font-weight:600':'')+'">'+(r._venc?esc(brl(r['Valor vencido (R$)']))+'<div style="font-size:.72rem;font-weight:400">'+r._venc+' parcela(s)</div>':'—')+'</td>'+
+            '<td style="text-align:right;font-weight:600">'+esc(brl(r['Falta pagar (R$)']))+'</td></tr>';
+        }).join('')+'</tbody></table></div></div>';
+      h+='<div style="font-size:.72rem;color:var(--ink-muted);margin:1rem .2rem">Esta aba só lê a Inadimplência. Para cadastrar um acordo ou marcar uma parcela como paga, use o <a href="javascript:void(0)" onclick="inadTab(\'painel\')">Painel</a>. A planilha de inadimplência (⬇ Relatórios do dia) também traz esta lista, na aba "Acordos em andamento".</div>';
+      el.innerHTML=h;
+    }catch(e){ console.warn('[acordos]',e); el.innerHTML='<div class="panel" style="padding:1.2rem;color:var(--red)">Não foi possível montar a lista agora. Detalhes no console (F12).</div>'; }
+  }
+  window.renderAcordos=renderAcordos;
+  window.acordosFiltro=function(k,v){ acFiltro[k]=v; renderAcordos(); };
+  // a aba nova entra no seletor de abas da Inadimplência (Painel | Cobrar hoje | Acordos)
+  (function(){
+    var orig=window.inadTab; if(typeof orig!=='function') return;
+    window.inadTab=function(t){
+      var ac=document.getElementById('inad-acordos');
+      if(t==='acordos'){
+        var fr=document.getElementById('frame-inad'), cb=document.getElementById('inad-cobrar');
+        if(fr) fr.style.display='none'; if(cb) cb.style.display='none'; if(ac) ac.style.display='block';
+        document.querySelectorAll('#inad-tabs .tab').forEach(function(b){ b.classList.toggle('active',b.getAttribute('data-inadtab')==='acordos'); });
+        try{ if(location.hash!=='#page/acordos') history.replaceState(null,'','#page/acordos'); }catch(e){}
+        renderAcordos(); return;
+      }
+      if(ac) ac.style.display='none';
+      return orig.apply(this,arguments);
+    };
+  })();
 
   /* ---------- janela "Relatórios do dia" ---------- */
   function aviso(t,tipo){ try{ if(typeof toast==='function') toast(t,tipo||''); else alert(t); }catch(e){} }
@@ -15514,7 +15619,7 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     finally{ if(btn){ btn.disabled=false; btn.textContent=txt; } }
   }
   window.relBaixar=baixar;
-  window.relMontar={clientes:montarClientes,inad:montarInad,whatsapp:whatsapp,gestores:gestoresDisponiveis}; // usado nos testes
+  window.relMontar={clientes:montarClientes,inad:montarInad,acordos:montarAcordos,whatsapp:whatsapp,gestores:gestoresDisponiveis}; // usado nos testes
   window.relAbrir=function(){
     var old=document.getElementById('rel-modal'); if(old) old.remove();
     var nCli=listaClientes().filter(function(c){ return c&&c.CNPJ&&!((window._arquivados||new Set()).has(c.CNPJ)); }).length;
@@ -15527,7 +15632,7 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
       '<label style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.9rem;font-size:.86rem"><b>Gestor</b><select id="rel-gestor" class="select" style="min-width:0;max-width:100%"><option value="">Todos os gestores (todas as marcas)</option>'+
         gestoresDisponiveis().map(function(g){ var ms=marcasNaOrdem().filter(function(m){ return m.gestor===g; }).map(function(m){ return m.nome; }); return '<option value="'+esc(g)+'">'+esc(g+' · '+ms.join(', '))+'</option>'; }).join('')+'</select></label>'+
       card('Clientes e compras',esc(nCli+' clientes · uma aba por marca com o gestor, o cadastro, o WhatsApp e quanto cada loja comprou em cada coleção'),'clientes','👥')+
-      card('Inadimplência por marca',esc(nInad+' registros · '+brl(vInad)+' em aberto · uma aba por marca com o gestor, uma linha por cliente e as tags da régua'),'inad','📑')+
+      card('Inadimplência por marca',esc(nInad+' registros · '+brl(vInad)+' em aberto · uma aba por marca com o gestor, os acordos em andamento, uma linha por cliente e as tags da régua'),'inad','📑')+
       '<div id="rel-velho"></div>'+
       '<div style="font-size:.74rem;color:var(--ink-muted);margin-top:.4rem">As planilhas têm CNPJ e telefone dos clientes: use só para o trabalho e não compartilhe fora da equipe. Antes de importar a inadimplência, dê baixa nos pagamentos do dia.</div>'+
       '</div></div>';
