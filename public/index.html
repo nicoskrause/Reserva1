@@ -15703,10 +15703,10 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
       var mem=[]; try{ mem=(typeof membrosDe==='function'?membrosDe(c.CNPJ):[c.CNPJ]); }catch(e){ mem=[c.CNPJ]; }
       mem=mem.filter(function(m){ return cli(m)&&!(arq.has&&arq.has(m)); }); if(mem.indexOf(c.CNPJ)<0) mem.unshift(c.CNPJ);
       mem.forEach(function(m){ vistos[m]=1; });
-      var a={membros:mem,porMarca:{},porCol:{},porMembro:{},porMembroMarca:{},total:0,lancs:[]};
-      mem.forEach(function(m){ var r=comp[m]||{}, tm=0; a.porMembroMarca[m]={};
+      var a={membros:mem,porMarca:{},porCol:{},porMembro:{},porMembroMarca:{},porMembroCol:{},total:0,lancs:[]};
+      mem.forEach(function(m){ var r=comp[m]||{}, tm=0; a.porMembroMarca[m]={}; a.porMembroCol[m]={};
         Object.keys(r).forEach(function(k){ var p=k.split('__'); if(p.length!==2||!p[1]) return; var mc=marcaDe(p[0]); if(!mc) return; var v=N(r[k]); if(!(v>0)) return;
-          a.porMarca[mc.id]=(a.porMarca[mc.id]||0)+v; var kc=mc.id+'__'+p[1]; a.porCol[kc]=(a.porCol[kc]||0)+v; a.porMembroMarca[m][mc.id]=(a.porMembroMarca[m][mc.id]||0)+v; a.total+=v; tm+=v; });
+          a.porMarca[mc.id]=(a.porMarca[mc.id]||0)+v; var kc=mc.id+'__'+p[1]; a.porCol[kc]=(a.porCol[kc]||0)+v; a.porMembroMarca[m][mc.id]=(a.porMembroMarca[m][mc.id]||0)+v; a.porMembroCol[m][kc]=(a.porMembroCol[m][kc]||0)+v; a.total+=v; tm+=v; });
         a.porMembro[m]=tm; });
       a.rep=mem.slice().sort(function(x,y){ return (a.porMembro[y]||0)-(a.porMembro[x]||0); })[0];
       var rc=cli(a.rep); a.nome=nomeCli(rc); a.cidade=(rc&&rc.Cidade)||'';
@@ -15728,23 +15728,31 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     return {contas:contas.filter(function(a){ return a.total>0||a.lancs.length; }),soltos:soltos};
   }
 
+  function escopo(a,cx){
+    var mid=cx.mid, nc=cx.col?norm(cx.col):'', e={porMarca:{},porCol:{},total:0};
+    Object.keys(a.porCol).forEach(function(kc){ var p=kc.split('__'); if(mid&&p[0]!==mid) return; if(nc&&norm(p[1])!==nc) return; e.porMarca[p[0]]=(e.porMarca[p[0]]||0)+a.porCol[kc]; e.porCol[kc]=a.porCol[kc]; e.total+=a.porCol[kc]; });
+    e.lancs=a.lancs.filter(function(l){ if(mid&&(l.mid||midDeNome(l.marca))!==mid) return false; if(nc&&norm(l.colecao)!==nc) return false; return true; });
+    e.feitos=e.lancs.filter(function(l){ return !l.pendente; }); e.pend=e.lancs.filter(function(l){ return l.pendente; });
+    e.ultimo=e.feitos[0]||null; e.nivel=e.ultimo?nivelDe(e.ultimo):'none'; e.ultData=e.ultimo?dataL(e.ultimo):null;
+    return e;
+  }
   function filtrar(D,cx){
     var q=norm(cx.q), mid=cx.mid, gm=cx.gestor?MARCAS_CONFIG.filter(function(m){ return m.gestor===cx.gestor; }).map(function(m){ return m.id; }):null;
     var L=D.contas.filter(function(a){
-      if(mid&&!(a.porMarca[mid]>0)&&!a.lancs.some(function(l){ return (l.mid||midDeNome(l.marca))===mid; })) return false;
-      if(gm&&!gm.some(function(id){ return a.porMarca[id]>0; })) return false;
-      if(cx.col&&!Object.keys(a.porCol).some(function(k){ return k.split('__')[1]===cx.col&&(!mid||k.indexOf(mid+'__')===0); })) return false;
-      if(cx.sit==='sem'&&a.feitos.length) return false;
-      if(cx.sit==='com'&&!a.feitos.length) return false;
-      if(cx.sit==='red'&&a.nivel!=='red') return false;
-      if(cx.sit==='yellow'&&a.nivel!=='yellow') return false;
-      if(cx.sit==='pend'&&!a.pend.length) return false;
+      var e=a._e=escopo(a,cx);
+      if((mid||cx.col)&&!(e.total>0)&&!e.lancs.length) return false;
+      if(gm&&!gm.some(function(id){ return e.porMarca[id]>0; })) return false;
+      if(cx.sit==='sem'&&e.feitos.length) return false;
+      if(cx.sit==='com'&&!e.feitos.length) return false;
+      if(cx.sit==='red'&&e.nivel!=='red') return false;
+      if(cx.sit==='yellow'&&e.nivel!=='yellow') return false;
+      if(cx.sit==='pend'&&!e.pend.length) return false;
       if(q){ var txt=norm([a.nome,a.outros.join(' '),a.cidade,a.membros.join(' '),a.vendedores.join(' ')].join(' ')); if(txt.indexOf(q)<0) return false; }
       return true;
     });
-    var tot=function(a){ return mid?(a.porMarca[mid]||0):a.total; };
+    var tot=function(a){ return a._e.total; };
     var ord={total:function(a,b){ return tot(b)-tot(a); },nome:function(a,b){ return a.nome.localeCompare(b.nome,'pt-BR'); },
-      antigo:function(a,b){ return ((a.ultData||0)-(b.ultData||0))||(tot(b)-tot(a)); }};
+      antigo:function(a,b){ return ((a._e.ultData||0)-(b._e.ultData||0))||(tot(b)-tot(a)); }};
     return L.sort(ord[cx.ord]||ord.total);
   }
 
@@ -15754,17 +15762,18 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     var host=key==='g'?document.getElementById('pvc-global'):document.getElementById(key+'-pvc-host'); if(!host) return;
     var cx=ctx(key), D=montar(); ULTIMO=D;
     var L=filtrar(D,cx), mid=cx.mid, mm=mid?marcaDe(mid):null;
-    var tot=function(a){ return mid?(a.porMarca[mid]||0):a.total; };
+    var col=cx.col, tot=function(a){ return a._e.total; };
+    var rot=(col?'em '+col:'')+(mm?(col?' · ':'em ')+mm.nome:'');
     var grupos=L.filter(function(a){ return a.membros.length>1; }).length;
-    var com=L.filter(function(a){ return a.feitos.length; }).length, pend=L.reduce(function(s,a){ return s+a.pend.length; },0);
-    var red=L.filter(function(a){ return a.nivel==='red'; }).length, yel=L.filter(function(a){ return a.nivel==='yellow'; }).length;
-    var cols=[]; Object.keys((function(){ var o={}; L.forEach(function(a){ Object.keys(a.porCol).forEach(function(k){ var p=k.split('__'); if(!mid||p[0]===mid) o[p[1]]=1; }); }); return o; })()).forEach(function(c){ cols.push(c); });
+    var com=L.filter(function(a){ return a._e.feitos.length; }).length, pend=L.reduce(function(s,a){ return s+a._e.pend.length; },0);
+    var red=L.filter(function(a){ return a._e.nivel==='red'; }).length, yel=L.filter(function(a){ return a._e.nivel==='yellow'; }).length;
+    var cols=[]; Object.keys((function(){ var o={}; D.contas.forEach(function(a){ Object.keys(a.porCol).forEach(function(k){ var p=k.split('__'); if(!mid||p[0]===mid) o[p[1]]=1; }); }); return o; })()).forEach(function(c){ cols.push(c); });
     var h='';
     if(key==='g') h+='<div class="topbar" style="padding:0 0 .8rem;border:0;background:transparent"><div><h1 style="margin:0">Pós-venda</h1><div style="font-size:.8rem;color:var(--ink-muted);margin-top:.2rem">Um cliente por linha (lojas do mesmo grupo juntas), com quanto comprou em cada marca e o acompanhamento depois do pedido.</div></div><div class="topbar-actions"><button class="btn btn-secondary btn-sm" onclick="pvcExportar(\'g\')">⬇ Exportar Excel</button><button class="btn btn-primary btn-sm" onclick="pv2Novo(\'\')">+ Pós-venda</button></div></div>';
     else h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem"><div style="font-size:.82rem;color:var(--ink-muted)">Pós-venda da '+esc(mm?mm.nome:key)+': clientes que compraram a marca, com o valor de cada coleção.</div><div style="display:flex;gap:.4rem"><button class="btn btn-secondary btn-sm" onclick="pvcExportar(\''+key+'\')">⬇ Exportar Excel</button><button class="btn btn-primary btn-sm" onclick="pv2Novo(\''+key+'\')">+ Pós-venda</button></div></div>';
     h+='<div class="md-kpis">'+
       '<div class="md-kpi"><div class="md-kpi-ic">🏬</div><div><div class="v">'+L.length+'</div><div class="l">Clientes'+(grupos?' · '+grupos+' grupo'+(grupos>1?'s':''):'')+'</div></div></div>'+
-      '<div class="md-kpi"><div class="md-kpi-ic">💰</div><div><div class="v">'+esc(K(L.reduce(function(s,a){ return s+tot(a); },0)))+'</div><div class="l">Comprado'+(mm?' em '+esc(mm.nome):'')+'</div></div></div>'+
+      '<div class="md-kpi"><div class="md-kpi-ic">💰</div><div><div class="v">'+esc(K(L.reduce(function(s,a){ return s+tot(a); },0)))+'</div><div class="l">Comprado'+(rot?' '+esc(rot):'')+'</div></div></div>'+
       '<div class="md-kpi"><div class="md-kpi-ic">📝</div><div><div class="v">'+com+'</div><div class="l">Com pós-venda · '+(L.length-com)+' sem</div></div></div>'+
       '<div class="md-kpi"><div class="md-kpi-ic">⏳</div><div><div class="v">'+pend+'</div><div class="l">Pendentes · '+red+' crítico'+(red===1?'':'s')+' · '+yel+' em atenção</div></div></div>'+
       '</div>';
@@ -15781,42 +15790,44 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     if(!L.length) h+='<div class="panel" style="padding:1.4rem;text-align:center;color:var(--ink-muted)">Nenhum cliente com esse filtro.</div>';
     L.slice(0,cx.lim).forEach(function(a){
       var k=a.membros.slice().sort()[0], aberto=!!cx.aberto[k];
-      var marcas=Object.keys(a.porMarca).sort(function(x,y){ return a.porMarca[y]-a.porMarca[x]; });
+      var e=a._e, marcas=Object.keys(e.porMarca).sort(function(x,y){ return e.porMarca[y]-e.porMarca[x]; });
       var chips=mid?
-        Object.keys(a.porCol).filter(function(kc){ return kc.indexOf(mid+'__')===0; }).map(function(kc){ return '<span class="pv2-pill" style="margin:0 .25rem .25rem 0">'+esc(kc.split('__')[1])+' · '+esc(K(a.porCol[kc]))+'</span>'; }).join('')
-        :marcas.map(function(id){ var m=marcaDe(id); return '<span class="pv2-pill" style="margin:0 .25rem .25rem 0">'+esc(m?m.nome:id)+' · '+esc(K(a.porMarca[id]))+'</span>'; }).join('');
-      var nv=NIVEL[a.nivel], dias=a.ultData?Math.round((hojeD()-a.ultData)/DAY):null;
-      var ult=a.ultimo?'<span class="pv2-dot '+nv[1]+'"></span>'+esc(nv[0])+'<div style="font-size:.72rem;color:var(--ink-muted)">último em '+esc(brD(a.ultData))+(dias!==null?' · há '+dias+'d':'')+'</div>':'<span style="color:var(--ink-muted)">Sem pós-venda</span>';
+        Object.keys(e.porCol).map(function(kc){ return '<span class="pv2-pill" style="margin:0 .25rem .25rem 0">'+esc(kc.split('__')[1])+' · '+esc(K(e.porCol[kc]))+'</span>'; }).join('')
+        :marcas.map(function(id){ var m=marcaDe(id); return '<span class="pv2-pill" style="margin:0 .25rem .25rem 0">'+esc(m?m.nome:id)+' · '+esc(K(e.porMarca[id]))+'</span>'; }).join('');
+      var nv=NIVEL[e.nivel], dias=e.ultData?Math.round((hojeD()-e.ultData)/DAY):null;
+      var ult=e.ultimo?'<span class="pv2-dot '+nv[1]+'"></span>'+esc(nv[0])+'<div style="font-size:.72rem;color:var(--ink-muted)">último em '+esc(brD(e.ultData))+(dias!==null?' · há '+dias+'d':'')+'</div>':'<span style="color:var(--ink-muted)">Sem pós-venda</span>';
       h+='<div class="panel" style="padding:.8rem 1rem;margin-bottom:.55rem">'+
         '<div style="display:flex;gap:.8rem;align-items:flex-start;flex-wrap:wrap;cursor:pointer" onclick="pvcAbrir(\''+key+'\',\''+esc(k)+'\')">'+
           '<div style="flex:1 1 260px;min-width:0"><div style="font-weight:600">'+(aberto?'▾ ':'▸ ')+esc(a.nome)+'</div>'+
             (a.outros.length?'<div style="font-size:.74rem;color:var(--gold-deep);margin-top:.1rem">🔗 Grupo: '+esc(a.nome)+' + '+esc(a.outros.join(' + '))+'</div>':'')+
             '<div style="font-size:.74rem;color:var(--ink-muted);margin-top:.1rem">'+esc([a.cidade,a.vendedores.join(', '),a.gestores.length?'Gestor: '+a.gestores.join(', '):''].filter(Boolean).join(' · '))+'</div>'+
-            '<div style="margin-top:.45rem;line-height:1.9">'+(chips||'<span style="font-size:.76rem;color:var(--ink-muted)">Sem compras registradas</span>')+'</div></div>'+
-          '<div style="min-width:120px;text-align:right"><div style="font-size:.7rem;color:var(--ink-muted)">'+(mm?'Comprou na '+esc(mm.nome):'Total comprado')+'</div><div style="font-weight:700;font-size:1.05rem">'+esc(K(tot(a)))+'</div></div>'+
-          '<div style="min-width:150px">'+ult+(a.pend.length?'<div style="margin-top:.2rem"><span class="pv2-pill" style="background:var(--warning-soft);color:var(--warning-text)">'+a.pend.length+' pendente'+(a.pend.length>1?'s':'')+'</span></div>':'')+'</div>'+
+            '<div style="margin-top:.45rem;line-height:1.9">'+(chips||'<span style="font-size:.76rem;color:var(--ink-muted)">Sem compras registradas'+(rot?' '+esc(rot):'')+'</span>')+'</div></div>'+
+          '<div style="min-width:120px;text-align:right"><div style="font-size:.7rem;color:var(--ink-muted)">'+(rot?'Comprou '+esc(rot):'Total comprado')+'</div><div style="font-weight:700;font-size:1.05rem">'+esc(K(tot(a)))+'</div></div>'+
+          '<div style="min-width:150px">'+ult+(e.pend.length?'<div style="margin-top:.2rem"><span class="pv2-pill" style="background:var(--warning-soft);color:var(--warning-text)">'+e.pend.length+' pendente'+(e.pend.length>1?'s':'')+'</span></div>':'')+'</div>'+
           '<div style="display:flex;gap:.35rem;flex-wrap:wrap" onclick="event.stopPropagation()"><button class="btn btn-primary btn-sm" onclick="pv2NovoCli(\''+esc(a.rep)+'\')">+ Pós-venda</button><button class="btn btn-secondary btn-sm" onclick="verCliente(\''+esc(a.rep)+'\')">Ficha</button></div>'+
-        '</div>'+(aberto?detalhe(a,mid):'')+'</div>';
+        '</div>'+(aberto?detalhe(a,mid,col):'')+'</div>';
     });
     if(L.length>cx.lim) h+='<div style="text-align:center;margin:.8rem 0"><button class="btn btn-secondary btn-sm" onclick="pvcMais(\''+key+'\')">Mostrar mais ('+(L.length-cx.lim)+' restantes)</button></div>';
     if(key==='g'&&D.soltos.length) h+='<div style="font-size:.74rem;color:var(--ink-muted);margin:.8rem .2rem">'+D.soltos.length+' registro(s) de pós-venda de lojas que não estão no cadastro (ou estão arquivadas) não aparecem aqui; continuam salvos e saem no Excel.</div>';
     host.innerHTML=h;
   }
-  function detalhe(a,mid){
+  function detalhe(a,mid,col){
+    var e=a._e||{porMarca:a.porMarca,porCol:a.porCol,lancs:a.lancs}, nc=col?norm(col):'';
     var h='<div style="border-top:1px solid var(--line);margin-top:.7rem;padding-top:.7rem">';
-    var marcas=Object.keys(a.porMarca).filter(function(id){ return !mid||id===mid; }).sort(function(x,y){ return a.porMarca[y]-a.porMarca[x]; });
+    var marcas=Object.keys(e.porMarca).sort(function(x,y){ return e.porMarca[y]-e.porMarca[x]; });
     if(marcas.length){
-      h+='<div style="font-size:.78rem;font-weight:600;margin-bottom:.35rem">Compras por marca e coleção</div><div class="table-wrap"><table><thead><tr><th>Marca</th><th>Coleções</th><th style="text-align:right">Total</th></tr></thead><tbody>'+
+      h+='<div style="font-size:.78rem;font-weight:600;margin-bottom:.35rem">Compras por marca e coleção'+(col?' · só '+esc(col)+' <span style="font-weight:400;color:var(--ink-muted)">(tire o filtro de coleção para ver todas)</span>':'')+'</div><div class="table-wrap"><table><thead><tr><th>Marca</th><th>Coleções</th><th style="text-align:right">Total</th></tr></thead><tbody>'+
         marcas.map(function(id){ var m=marcaDe(id), cols=((m&&m.cols)||[]).slice();
           Object.keys(a.porCol).forEach(function(kc){ var p=kc.split('__'); if(p[0]===id&&cols.indexOf(p[1])<0) cols.unshift(p[1]); });
-          var partes=cols.filter(function(c){ return a.porCol[id+'__'+c]>0; }).map(function(c){ return esc(c)+' <b>'+esc(K(a.porCol[id+'__'+c]))+'</b>'; });
-          var lojas=a.membros.length>1?'<div style="font-size:.72rem;color:var(--ink-muted);margin-top:.15rem">'+a.membros.filter(function(mm){ return (a.porMembroMarca[mm]||{})[id]>0; }).map(function(mm){ return esc(nomeCli(cli(mm)))+' '+esc(K(a.porMembroMarca[mm][id])); }).join(' · ')+'</div>':'';
-          return '<tr><td><b>'+esc(m?m.nome:id)+'</b><div style="font-size:.72rem;color:var(--ink-muted)">'+esc((m&&m.gestor)||'')+'</div></td><td style="white-space:normal">'+partes.join(' · ')+lojas+'</td><td style="text-align:right;font-weight:600">'+esc(RF(a.porMarca[id]))+'</td></tr>'; }).join('')+
+          var partes=cols.filter(function(c){ return a.porCol[id+'__'+c]>0&&(!nc||norm(c)===nc); }).map(function(c){ return esc(c)+' <b>'+esc(K(a.porCol[id+'__'+c]))+'</b>'; });
+          var vLoja=function(mm){ var t=0; Object.keys(a.porMembroCol[mm]||{}).forEach(function(kc){ var p=kc.split('__'); if(p[0]===id&&(!nc||norm(p[1])===nc)) t+=a.porMembroCol[mm][kc]; }); return t; };
+          var lojas=a.membros.length>1?'<div style="font-size:.72rem;color:var(--ink-muted);margin-top:.15rem">'+a.membros.filter(function(mm){ return vLoja(mm)>0; }).map(function(mm){ return esc(nomeCli(cli(mm)))+' '+esc(K(vLoja(mm))); }).join(' · ')+'</div>':'';
+          return '<tr><td><b>'+esc(m?m.nome:id)+'</b><div style="font-size:.72rem;color:var(--ink-muted)">'+esc((m&&m.gestor)||'')+'</div></td><td style="white-space:normal">'+partes.join(' · ')+lojas+'</td><td style="text-align:right;font-weight:600">'+esc(RF(e.porMarca[id]))+'</td></tr>'; }).join('')+
         '</tbody></table></div>';
     }
-    var lancs=a.lancs.filter(function(l){ return !mid||(l.mid||midDeNome(l.marca))===mid; });
+    var lancs=e.lancs;
     h+='<div style="font-size:.78rem;font-weight:600;margin:.8rem 0 .35rem">Pós-venda ('+lancs.length+')</div>';
-    if(!lancs.length) h+='<div style="font-size:.78rem;color:var(--ink-muted)">Nenhum registro ainda. Use <b>+ Pós-venda</b> para registrar.</div>';
+    if(!lancs.length) h+='<div style="font-size:.78rem;color:var(--ink-muted)">Nenhum registro'+(col?' de '+esc(col):'')+' ainda. Use <b>+ Pós-venda</b> para registrar.</div>';
     lancs.forEach(function(l){
       var nv=NIVEL[nivelDe(l)], st=l.st||{};
       var alertas=SEGS.map(function(sg){ var o=sg.o[st[sg.k]]; return o&&o[1]!=='good'?sg.l+': '+o[0]:''; }).filter(Boolean);
@@ -15837,20 +15848,20 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
   function exportar(key){
     if(typeof XLSX==='undefined'){ alert('A biblioteca do Excel não carregou.'); return; }
     var cx=ctx(key), D=montar(), L=filtrar(D,cx);
-    var MS=MARCAS_CONFIG.filter(function(m){ return !cx.mid||m.id===cx.mid; });
-    var rows=L.map(function(a){ var o={'Cliente':a.nome,'Grupo (outras lojas)':a.outros.join(' + '),'CNPJs':a.membros.filter(function(m){ return !/^(FC-|demo-)/.test(m); }).join(' · '),'Cidade':a.cidade,'Vendedor(es)':a.vendedores.join(', '),'Gestores':a.gestores.join(', '),'Total comprado (R$)':Math.round(a.total*100)/100};
-      MS.forEach(function(m){ o[m.nome+' (R$)']=a.porMarca[m.id]?Math.round(a.porMarca[m.id]*100)/100:''; });
-      o['Último pós-venda']=brD(a.ultData); o['Situação']=NIVEL[a.nivel][0]; o['Registros de pós-venda']=a.feitos.length; o['Pendentes']=a.pend.length; return o; });
-    var head=['Cliente','Grupo (outras lojas)','CNPJs','Cidade','Vendedor(es)','Gestores','Total comprado (R$)'].concat(MS.map(function(m){ return m.nome+' (R$)'; })).concat(['Último pós-venda','Situação','Registros de pós-venda','Pendentes']);
+    var MS=MARCAS_CONFIG.filter(function(m){ return !cx.mid||m.id===cx.mid; }), rot=(cx.col?' em '+cx.col:'');
+    var rows=L.map(function(a){ var o={'Cliente':a.nome,'Grupo (outras lojas)':a.outros.join(' + '),'CNPJs':a.membros.filter(function(m){ return !/^(FC-|demo-)/.test(m); }).join(' · '),'Cidade':a.cidade,'Vendedor(es)':a.vendedores.join(', '),'Gestores':a.gestores.join(', '),['Total comprado'+rot+' (R$)']:Math.round(a._e.total*100)/100};
+      MS.forEach(function(m){ o[m.nome+rot+' (R$)']=a._e.porMarca[m.id]?Math.round(a._e.porMarca[m.id]*100)/100:''; });
+      o['Último pós-venda']=brD(a._e.ultData); o['Situação']=NIVEL[a._e.nivel][0]; o['Registros de pós-venda']=a._e.feitos.length; o['Pendentes']=a._e.pend.length; return o; });
+    var head=['Cliente','Grupo (outras lojas)','CNPJs','Cidade','Vendedor(es)','Gestores','Total comprado'+rot+' (R$)'].concat(MS.map(function(m){ return m.nome+rot+' (R$)'; })).concat(['Último pós-venda','Situação','Registros de pós-venda','Pendentes']);
     var ws=XLSX.utils.json_to_sheet(rows,{header:head}); var rg=XLSX.utils.decode_range(ws['!ref']);
     head.forEach(function(hd,ci){ if(!/\(R\$\)$/.test(hd)) return; for(var r=1;r<=rg.e.r;r++){ var c=ws[XLSX.utils.encode_cell({r:r,c:ci})]; if(c&&typeof c.v==='number') c.z='"R$" #,##0.00'; } });
     ws['!cols']=head.map(function(hd){ return {wch:Math.max(10,Math.min(36,hd.length+4))}; }); ws['!cols'][0]={wch:32}; ws['!cols'][1]={wch:32};
     var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Pós-venda por cliente');
-    var reg=[]; L.forEach(function(a){ a.lancs.forEach(function(l){ var st=l.st||{}, o={'Cliente':a.nome,'Data':l.pendente?'':brD(dataL(l)),'Pendente':l.pendente?'Sim':'','Marca':l.marca||'','Coleção':l.colecao||'','Nº pedido':l.numPedido||'','Pedido (R$)':N(l.pedidoTotal)||'','Faturado (R$)':N(l.faturado)||'','Situação':NIVEL[nivelDe(l)][0]};
+    var reg=[]; L.forEach(function(a){ a._e.lancs.forEach(function(l){ var st=l.st||{}, o={'Cliente':a.nome,'Data':l.pendente?'':brD(dataL(l)),'Pendente':l.pendente?'Sim':'','Marca':l.marca||'','Coleção':l.colecao||'','Nº pedido':l.numPedido||'','Pedido (R$)':N(l.pedidoTotal)||'','Faturado (R$)':N(l.faturado)||'','Situação':NIVEL[nivelDe(l)][0]};
       SEGS.forEach(function(sg){ var x=sg.o[st[sg.k]]; o[sg.l]=x?x[0]:''; }); o['Observações']=[l.obs,l.resp].filter(Boolean).join(' · '); reg.push(o); }); });
-    D.soltos.forEach(function(l){ var st=l.st||{}, o={'Cliente':(l.cliente||'')+' (fora do cadastro)','Data':l.pendente?'':brD(dataL(l)),'Pendente':l.pendente?'Sim':'','Marca':l.marca||'','Coleção':l.colecao||'','Nº pedido':l.numPedido||'','Pedido (R$)':N(l.pedidoTotal)||'','Faturado (R$)':N(l.faturado)||'','Situação':NIVEL[nivelDe(l)][0]}; SEGS.forEach(function(sg){ var x=sg.o[st[sg.k]]; o[sg.l]=x?x[0]:''; }); o['Observações']=[l.obs,l.resp].filter(Boolean).join(' · '); if(key==='g') reg.push(o); });
+    D.soltos.filter(function(l){ return (!cx.mid||(l.mid||midDeNome(l.marca))===cx.mid)&&(!cx.col||norm(l.colecao)===norm(cx.col)); }).forEach(function(l){ var st=l.st||{}, o={'Cliente':(l.cliente||'')+' (fora do cadastro)','Data':l.pendente?'':brD(dataL(l)),'Pendente':l.pendente?'Sim':'','Marca':l.marca||'','Coleção':l.colecao||'','Nº pedido':l.numPedido||'','Pedido (R$)':N(l.pedidoTotal)||'','Faturado (R$)':N(l.faturado)||'','Situação':NIVEL[nivelDe(l)][0]}; SEGS.forEach(function(sg){ var x=sg.o[st[sg.k]]; o[sg.l]=x?x[0]:''; }); o['Observações']=[l.obs,l.resp].filter(Boolean).join(' · '); if(key==='g') reg.push(o); });
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(reg),'Registros de pós-venda');
-    var d=new Date(); XLSX.writeFile(wb,'Pos-venda'+(cx.mid?'_'+((marcaDe(cx.mid)||{}).nome||cx.mid).replace(/[^A-Za-z0-9]+/g,'-'):'')+'_'+d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)+'.xlsx');
+    var d=new Date(); XLSX.writeFile(wb,'Pos-venda'+(cx.col?'_'+cx.col.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-'):'')+(cx.mid?'_'+((marcaDe(cx.mid)||{}).nome||cx.mid).replace(/[^A-Za-z0-9]+/g,'-'):'')+'_'+d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)+'.xlsx');
   }
 
   /* ---------- ações ---------- */
