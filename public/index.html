@@ -15672,7 +15672,35 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
   ];
   var NIVEL={red:['Crítico','red'],yellow:['Em atenção','yellow'],green:['Saudável','green'],none:['Sem avaliação','']};
   var ui={}; // um contexto por tela: 'g' (Pós-Vendas) ou o id da marca
-  function ctx(k){ return ui[k]||(ui[k]={q:'',mid:(k==='g'?'':k),gestor:'',col:'',sit:'',ord:'total',lim:60,aberto:{}}); }
+  function ctx(k){ return ui[k]||(ui[k]={q:'',mid:(k==='g'?'':k),gestor:'',col:'',sit:'',grp:'',ord:'total',lim:60,aberto:{},escolha:''}); }
+
+  /* ---------- grupos A/B/C/D: a equipe escolhe em cada cliente (sistema/pv_grupos, um por CNPJ) ---------- */
+  // fundo = a cor do grupo bem clarinha (funciona no tema claro e no escuro)
+  function tinta(c){ return 'color-mix(in srgb, '+c+' 15%, var(--surface))'; }
+  var GRUPOS={
+    A:{c:'var(--success)',s:tinta('var(--success)'),d:'Melhores clientes'},
+    B:{c:'var(--accent-text)',s:tinta('var(--accent-text)'),d:'Bons clientes'},
+    C:{c:'var(--warning-text)',s:tinta('var(--warning)'),d:'Clientes regulares'},
+    D:{c:'var(--error)',s:tinta('var(--error)'),d:'Clientes que pedem atenção'}};
+  var LETRAS=['A','B','C','D'], LS_GRP='pv_grupos_v1', GRP={};
+  try{ GRP=JSON.parse(localStorage.getItem(LS_GRP)||'{}')||{}; }catch(e){ GRP={}; }
+  function gk(cnpj){ return String(cnpj||'').replace(/[^A-Za-z0-9]/g,''); }
+  function grpRef(){ return window._fbDoc(window._db,'sistema','pv_grupos'); }
+  // grupo da conta: o da loja principal; se ela não tiver, o de outra loja do grupo
+  function grupoDe(a){ var ord=[a.rep].concat(a.membros.filter(function(m){ return m!==a.rep; }));
+    for(var i=0;i<ord.length;i++){ var g=GRP[gk(ord[i])]; if(GRUPOS[g]) return g; } return ''; }
+  function grpOuvir(){ var t=0; (function tenta(){
+    if(!(window._db&&window._fbOnSnapshot&&window._fbDoc)){ if(t++<80) setTimeout(tenta,250); return; }
+    try{ window._fbOnSnapshot(grpRef(),function(sn){ GRP=(sn.exists()&&sn.data().map)||{}; try{ localStorage.setItem(LS_GRP,JSON.stringify(GRP)); }catch(e){} agendar(); },function(e){ console.warn('[pós-venda grupos]',e); }); }catch(e){ console.warn('[pós-venda grupos]',e); }
+  })(); }
+  // grava o mesmo grupo em todas as lojas do cliente ('' = sem grupo)
+  function grpSalvar(membros,g){
+    var upd={}; membros.forEach(function(m){ var k=gk(m); if(k){ upd[k]=g; GRP[k]=g; } });
+    try{ localStorage.setItem(LS_GRP,JSON.stringify(GRP)); }catch(e){}
+    if(window._db&&window._fbSetDoc&&window._fbDoc){
+      try{ window._fbSetDoc(grpRef(),{map:upd,at:new Date().toISOString()},{merge:true}).catch(function(e){ console.warn('[pós-venda grupos]',e); alert('Não consegui salvar o grupo na nuvem. Confira a internet e escolha de novo.'); }); }catch(e){ console.warn('[pós-venda grupos]',e); }
+    }
+  }
   function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
   function N(v){ try{ return num(v)||0; }catch(e){ return parseFloat(v)||0; } }
   function K(v){ return typeof fmtK==='function'?fmtK(v):'R$ '+Math.round(v||0); }
@@ -15736,10 +15764,11 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     e.ultimo=e.feitos[0]||null; e.nivel=e.ultimo?nivelDe(e.ultimo):'none'; e.ultData=e.ultimo?dataL(e.ultimo):null;
     return e;
   }
-  function filtrar(D,cx){
+  function filtrar(D,cx,semGrp){
     var q=norm(cx.q), mid=cx.mid, gm=cx.gestor?MARCAS_CONFIG.filter(function(m){ return m.gestor===cx.gestor; }).map(function(m){ return m.id; }):null;
     var L=D.contas.filter(function(a){
-      var e=a._e=escopo(a,cx);
+      var e=a._e=escopo(a,cx); a.grupo=grupoDe(a);
+      if(!semGrp&&cx.grp&&a.grupo!==(cx.grp==='sem'?'':cx.grp)) return false;
       if((mid||cx.col)&&!(e.total>0)&&!e.lancs.length) return false;
       if(gm&&!gm.some(function(id){ return e.porMarca[id]>0; })) return false;
       if(cx.sit==='sem'&&e.feitos.length) return false;
@@ -15752,7 +15781,8 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     });
     var tot=function(a){ return a._e.total; };
     var ord={total:function(a,b){ return tot(b)-tot(a); },nome:function(a,b){ return a.nome.localeCompare(b.nome,'pt-BR'); },
-      antigo:function(a,b){ return ((a._e.ultData||0)-(b._e.ultData||0))||(tot(b)-tot(a)); }};
+      antigo:function(a,b){ return ((a._e.ultData||0)-(b._e.ultData||0))||(tot(b)-tot(a)); },
+      grupo:function(a,b){ var ia=a.grupo?LETRAS.indexOf(a.grupo):9, ib=b.grupo?LETRAS.indexOf(b.grupo):9; return (ia-ib)||(tot(b)-tot(a)); }};
     return L.sort(ord[cx.ord]||ord.total);
   }
 
@@ -15761,7 +15791,9 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
   function render(key){
     var host=key==='g'?document.getElementById('pvc-global'):document.getElementById(key+'-pvc-host'); if(!host) return;
     var cx=ctx(key), D=montar(); ULTIMO=D;
-    var L=filtrar(D,cx), mid=cx.mid, mm=mid?marcaDe(mid):null;
+    var B=filtrar(D,cx,true), mid=cx.mid, mm=mid?marcaDe(mid):null;
+    var L=cx.grp?B.filter(function(a){ return a.grupo===(cx.grp==='sem'?'':cx.grp); }):B;
+    var nG={A:0,B:0,C:0,D:0,'':0}; B.forEach(function(a){ nG[a.grupo||'']++; });
     var col=cx.col, tot=function(a){ return a._e.total; };
     var rot=(col?'em '+col:'')+(mm?(col?' · ':'em ')+mm.nome:'');
     var grupos=L.filter(function(a){ return a.membros.length>1; }).length;
@@ -15785,8 +15817,15 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
         '<select class="select" onchange="pvcF(\'g\',\'gestor\',this.value)">'+opt('','Todos os gestores',cx.gestor)+gestores.map(function(g){ return opt(g,g,cx.gestor); }).join('')+'</select>':'')+
       '<select class="select" onchange="pvcF(\''+key+'\',\'col\',this.value)">'+opt('','Todas as coleções',cx.col)+cols.map(function(c){ return opt(c,c,cx.col); }).join('')+'</select>'+
       '<select class="select" onchange="pvcF(\''+key+'\',\'sit\',this.value)">'+[['','Todas as situações'],['sem','Sem pós-venda'],['com','Com pós-venda'],['pend','Com pendente'],['red','Crítico'],['yellow','Em atenção']].map(function(o){ return opt(o[0],o[1],cx.sit); }).join('')+'</select>'+
-      '<select class="select" onchange="pvcF(\''+key+'\',\'ord\',this.value)">'+[['total','Maior compra'],['antigo','Pós-venda mais antigo'],['nome','Nome A→Z']].map(function(o){ return opt(o[0],o[1],cx.ord); }).join('')+'</select>'+
+      '<select class="select" onchange="pvcF(\''+key+'\',\'grp\',this.value)">'+[['','Todos os grupos'],['A','Grupo A'],['B','Grupo B'],['C','Grupo C'],['D','Grupo D'],['sem','Sem grupo']].map(function(o){ return opt(o[0],o[1],cx.grp); }).join('')+'</select>'+
+      '<select class="select" onchange="pvcF(\''+key+'\',\'ord\',this.value)">'+[['total','Maior compra'],['grupo','Grupo (A→D)'],['antigo','Pós-venda mais antigo'],['nome','Nome A→Z']].map(function(o){ return opt(o[0],o[1],cx.ord); }).join('')+'</select>'+
       '</div>';
+    // legenda dos grupos com quantos clientes tem em cada um (clicar filtra; clicar de novo tira o filtro)
+    var chip=function(v,txt,n,c,s,tip){ var on=cx.grp===v;
+      return '<button type="button" title="'+esc(tip)+'" onclick="pvcF(\''+key+'\',\'grp\',\''+(on?'':v)+'\')" style="cursor:pointer;font-family:inherit;border:1.5px solid '+c+';background:'+(on?c:s)+';color:'+(on?'var(--surface)':c)+';border-radius:999px;padding:.22rem .75rem;font-size:.78rem;font-weight:600">'+esc(txt)+' <span style="font-weight:400">· '+n+'</span></button>'; };
+    h+='<div style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin:0 0 .8rem"><span style="font-size:.76rem;color:var(--ink-muted)">Grupos (clique para filtrar):</span>'+
+      LETRAS.map(function(g){ return chip(g,'Grupo '+g,nG[g],GRUPOS[g].c,GRUPOS[g].s,'Grupo '+g+': '+GRUPOS[g].d); }).join('')+
+      chip('sem','Sem grupo',nG[''],'var(--ink-muted)','transparent','Clientes que ainda não têm grupo')+'</div>';
     if(!L.length) h+='<div class="panel" style="padding:1.4rem;text-align:center;color:var(--ink-muted)">Nenhum cliente com esse filtro.</div>';
     L.slice(0,cx.lim).forEach(function(a){
       var k=a.membros.slice().sort()[0], aberto=!!cx.aberto[k];
@@ -15796,16 +15835,27 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
         :marcas.map(function(id){ var m=marcaDe(id); return '<span class="pv2-pill" style="margin:0 .25rem .25rem 0">'+esc(m?m.nome:id)+' · '+esc(K(e.porMarca[id]))+'</span>'; }).join('');
       var nv=NIVEL[e.nivel], dias=e.ultData?Math.round((hojeD()-e.ultData)/DAY):null;
       var ult=e.ultimo?'<span class="pv2-dot '+nv[1]+'"></span>'+esc(nv[0])+'<div style="font-size:.72rem;color:var(--ink-muted)">último em '+esc(brD(e.ultData))+(dias!==null?' · há '+dias+'d':'')+'</div>':'<span style="color:var(--ink-muted)">Sem pós-venda</span>';
-      h+='<div class="panel" style="padding:.8rem 1rem;margin-bottom:.55rem">'+
+      var G=a.grupo?GRUPOS[a.grupo]:null;
+      h+='<div class="panel" style="padding:.8rem 1rem;margin-bottom:.55rem'+(G?';border-left:6px solid '+G.c+';background:'+G.s:'')+'">'+
         '<div style="display:flex;gap:.8rem;align-items:flex-start;flex-wrap:wrap;cursor:pointer" onclick="pvcAbrir(\''+key+'\',\''+esc(k)+'\')">'+
-          '<div style="flex:1 1 260px;min-width:0"><div style="font-weight:600">'+(aberto?'▾ ':'▸ ')+esc(a.nome)+'</div>'+
+          '<div style="flex:1 1 260px;min-width:0"><div style="font-weight:600">'+(aberto?'▾ ':'▸ ')+
+            (G?'<span title="Grupo '+a.grupo+': '+esc(G.d)+'" style="display:inline-block;min-width:1.5rem;text-align:center;background:'+G.c+';color:var(--surface);border-radius:6px;padding:0 .35rem;margin-right:.4rem;font-size:.8rem">'+a.grupo+'</span>':'')+esc(a.nome)+'</div>'+
             (a.outros.length?'<div style="font-size:.74rem;color:var(--gold-deep);margin-top:.1rem">🔗 Grupo: '+esc(a.nome)+' + '+esc(a.outros.join(' + '))+'</div>':'')+
             '<div style="font-size:.74rem;color:var(--ink-muted);margin-top:.1rem">'+esc([a.cidade,a.vendedores.join(', '),a.gestores.length?'Gestor: '+a.gestores.join(', '):''].filter(Boolean).join(' · '))+'</div>'+
             '<div style="margin-top:.45rem;line-height:1.9">'+(chips||'<span style="font-size:.76rem;color:var(--ink-muted)">Sem compras registradas'+(rot?' '+esc(rot):'')+'</span>')+'</div></div>'+
           '<div style="min-width:120px;text-align:right"><div style="font-size:.7rem;color:var(--ink-muted)">'+(rot?'Comprou '+esc(rot):'Total comprado')+'</div><div style="font-weight:700;font-size:1.05rem">'+esc(K(tot(a)))+'</div></div>'+
           '<div style="min-width:150px">'+ult+(e.pend.length?'<div style="margin-top:.2rem"><span class="pv2-pill" style="background:var(--warning-soft);color:var(--warning-text)">'+e.pend.length+' pendente'+(e.pend.length>1?'s':'')+'</span></div>':'')+'</div>'+
-          '<div style="display:flex;gap:.35rem;flex-wrap:wrap" onclick="event.stopPropagation()"><button class="btn btn-primary btn-sm" onclick="pv2NovoCli(\''+esc(a.rep)+'\')">+ Pós-venda</button><button class="btn btn-secondary btn-sm" onclick="verCliente(\''+esc(a.rep)+'\')">Ficha</button></div>'+
-        '</div>'+(aberto?detalhe(a,mid,col):'')+'</div>';
+          '<div style="display:flex;gap:.35rem;flex-wrap:wrap" onclick="event.stopPropagation()">'+
+            '<button class="btn btn-secondary btn-sm" style="'+(G?'background:'+G.c+';color:var(--surface);border-color:'+G.c:'')+'" onclick="pvcEscolher(\''+key+'\',\''+esc(k)+'\')">'+(G?'Grupo '+a.grupo:'Definir grupo')+' ▾</button>'+
+            '<button class="btn btn-primary btn-sm" onclick="pv2NovoCli(\''+esc(a.rep)+'\')">+ Pós-venda</button><button class="btn btn-secondary btn-sm" onclick="verCliente(\''+esc(a.rep)+'\')">Ficha</button></div>'+
+        '</div>'+
+        (cx.escolha===k?'<div style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin-top:.6rem;padding-top:.6rem;border-top:1px dashed var(--line)">'+
+          '<span style="font-size:.78rem;color:var(--ink-muted)">Escolha o grupo'+(a.membros.length>1?' (vale para as '+a.membros.length+' lojas do grupo)':'')+':</span>'+
+          LETRAS.map(function(g){ var G2=GRUPOS[g], on=a.grupo===g;
+            return '<button type="button" title="'+esc(G2.d)+'" onclick="pvcGrupo(\''+key+'\',\''+esc(k)+'\',\''+g+'\')" style="cursor:pointer;font-family:inherit;font-weight:700;font-size:.85rem;border:1.5px solid '+G2.c+';background:'+(on?G2.c:G2.s)+';color:'+(on?'var(--surface)':G2.c)+';border-radius:8px;padding:.3rem .85rem">'+g+'</button>'; }).join('')+
+          (a.grupo?'<button class="btn btn-secondary btn-sm" onclick="pvcGrupo(\''+key+'\',\''+esc(k)+'\',\'\')">Tirar do grupo</button>':'')+
+          '<button class="btn btn-secondary btn-sm" onclick="pvcEscolher(\''+key+'\',\''+esc(k)+'\')">Fechar</button></div>':'')+
+        (aberto?detalhe(a,mid,col):'')+'</div>';
     });
     if(L.length>cx.lim) h+='<div style="text-align:center;margin:.8rem 0"><button class="btn btn-secondary btn-sm" onclick="pvcMais(\''+key+'\')">Mostrar mais ('+(L.length-cx.lim)+' restantes)</button></div>';
     if(key==='g'&&D.soltos.length) h+='<div style="font-size:.74rem;color:var(--ink-muted);margin:.8rem .2rem">'+D.soltos.length+' registro(s) de pós-venda de lojas que não estão no cadastro (ou estão arquivadas) não aparecem aqui; continuam salvos e saem no Excel.</div>';
@@ -15849,13 +15899,13 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     if(typeof XLSX==='undefined'){ alert('A biblioteca do Excel não carregou.'); return; }
     var cx=ctx(key), D=montar(), L=filtrar(D,cx);
     var MS=MARCAS_CONFIG.filter(function(m){ return !cx.mid||m.id===cx.mid; }), rot=(cx.col?' em '+cx.col:'');
-    var rows=L.map(function(a){ var o={'Cliente':a.nome,'Grupo (outras lojas)':a.outros.join(' + '),'CNPJs':a.membros.filter(function(m){ return !/^(FC-|demo-)/.test(m); }).join(' · '),'Cidade':a.cidade,'Vendedor(es)':a.vendedores.join(', '),'Gestores':a.gestores.join(', '),['Total comprado'+rot+' (R$)']:Math.round(a._e.total*100)/100};
+    var rows=L.map(function(a){ var o={'Cliente':a.nome,'Grupo':a.grupo||'','Grupo (outras lojas)':a.outros.join(' + '),'CNPJs':a.membros.filter(function(m){ return !/^(FC-|demo-)/.test(m); }).join(' · '),'Cidade':a.cidade,'Vendedor(es)':a.vendedores.join(', '),'Gestores':a.gestores.join(', '),['Total comprado'+rot+' (R$)']:Math.round(a._e.total*100)/100};
       MS.forEach(function(m){ o[m.nome+rot+' (R$)']=a._e.porMarca[m.id]?Math.round(a._e.porMarca[m.id]*100)/100:''; });
       o['Último pós-venda']=brD(a._e.ultData); o['Situação']=NIVEL[a._e.nivel][0]; o['Registros de pós-venda']=a._e.feitos.length; o['Pendentes']=a._e.pend.length; return o; });
-    var head=['Cliente','Grupo (outras lojas)','CNPJs','Cidade','Vendedor(es)','Gestores','Total comprado'+rot+' (R$)'].concat(MS.map(function(m){ return m.nome+rot+' (R$)'; })).concat(['Último pós-venda','Situação','Registros de pós-venda','Pendentes']);
+    var head=['Cliente','Grupo','Grupo (outras lojas)','CNPJs','Cidade','Vendedor(es)','Gestores','Total comprado'+rot+' (R$)'].concat(MS.map(function(m){ return m.nome+rot+' (R$)'; })).concat(['Último pós-venda','Situação','Registros de pós-venda','Pendentes']);
     var ws=XLSX.utils.json_to_sheet(rows,{header:head}); var rg=XLSX.utils.decode_range(ws['!ref']);
     head.forEach(function(hd,ci){ if(!/\(R\$\)$/.test(hd)) return; for(var r=1;r<=rg.e.r;r++){ var c=ws[XLSX.utils.encode_cell({r:r,c:ci})]; if(c&&typeof c.v==='number') c.z='"R$" #,##0.00'; } });
-    ws['!cols']=head.map(function(hd){ return {wch:Math.max(10,Math.min(36,hd.length+4))}; }); ws['!cols'][0]={wch:32}; ws['!cols'][1]={wch:32};
+    ws['!cols']=head.map(function(hd){ return {wch:Math.max(10,Math.min(36,hd.length+4))}; }); ws['!cols'][0]={wch:32}; ws['!cols'][1]={wch:8}; ws['!cols'][2]={wch:32};
     var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Pós-venda por cliente');
     var reg=[]; L.forEach(function(a){ a._e.lancs.forEach(function(l){ var st=l.st||{}, o={'Cliente':a.nome,'Data':l.pendente?'':brD(dataL(l)),'Pendente':l.pendente?'Sim':'','Marca':l.marca||'','Coleção':l.colecao||'','Nº pedido':l.numPedido||'','Pedido (R$)':N(l.pedidoTotal)||'','Faturado (R$)':N(l.faturado)||'','Situação':NIVEL[nivelDe(l)][0]};
       SEGS.forEach(function(sg){ var x=sg.o[st[sg.k]]; o[sg.l]=x?x[0]:''; }); o['Observações']=[l.obs,l.resp].filter(Boolean).join(' · '); reg.push(o); }); });
@@ -15869,6 +15919,12 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
   window.pvcF=function(key,k,v){ var cx=ctx(key); cx[k]=v; cx.lim=60; clearTimeout(tmr[key]); tmr[key]=setTimeout(function(){ render(key); if(k==='q'){ var host=key==='g'?document.getElementById('pvc-global'):document.getElementById(key+'-pvc-host'); var i=host&&host.querySelector('input.search'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } } },k==='q'?200:0); };
   window.pvcAbrir=function(key,k){ var cx=ctx(key); cx.aberto[k]=!cx.aberto[k]; render(key); };
   window.pvcMais=function(key){ ctx(key).lim+=60; render(key); };
+  window.pvcEscolher=function(key,k){ var cx=ctx(key); cx.escolha=cx.escolha===k?'':k; render(key); };
+  window.pvcGrupo=function(key,k,g){
+    var a=ULTIMO&&ULTIMO.contas.find(function(x){ return x.membros.slice().sort()[0]===k; }); if(!a) return;
+    if(g&&!GRUPOS[g]) return;
+    grpSalvar(a.membros,g); ctx(key).escolha=''; render(key); agendar();
+  };
   window.pvcExportar=exportar;
   window.pvcRender=render;
   function visivel(){ var keys=[]; var pg=document.getElementById('page-posvendas'); if(pg&&pg.style.display!=='none'&&document.getElementById('pvc-global')) keys.push('g');
@@ -15894,6 +15950,7 @@ input.money-in{text-align:right;font-family:var(--sans)!important;font-variant-n
     // salvou ou chegou atualização de pós-venda → redesenha
     var oSave=window.pvStoreSave; if(typeof oSave==='function') window.pvStoreSave=function(){ var r=oSave.apply(this,arguments); agendar(); return r; };
     var oPush=window.pvPushToFrame; if(typeof oPush==='function') window.pvPushToFrame=function(){ var r; try{ r=oPush.apply(this,arguments); }catch(e){} agendar(); return r; };
+    grpOuvir(); // grupos A/B/C/D chegam da nuvem e atualizam a tela de todo mundo
     try{ var pg=document.getElementById('page-posvendas'); if(pg&&pg.style.display!=='none') window.loadPosVenda(); }catch(e){}
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',instalar); else instalar();
