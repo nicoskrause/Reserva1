@@ -1141,10 +1141,10 @@ tr:last-child td{border-bottom:none}
       Protocolo de notas
       <span class="nb-notas" id="nb-notas" style="display:none"></span>
     </button>
-    <button class="nav-item" data-page="crm" onclick="navToPage('crm');switchCrmTab(crmTab)">
+    <button class="nav-item" data-page="otb" onclick="navToPage('otb');ocCarregar()">
       <span class="ndot" style="background:var(--gold)"></span>
-      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg>
-      CRM Under
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      OTB por cliente
     </button>
     <button class="nav-item" data-page="config" style="display:none" onclick="navToPage('config');renderConfig()">
       <span class="ndot" style="background:var(--gold)"></span>
@@ -3586,23 +3586,9 @@ tr:last-child td{border-bottom:none}
   </div>
 </div>
 
-<div class="page" id="page-crm">
-  <div class="topbar"><h1>CRM UNDER</h1><div class="topbar-actions" id="crm-topbar-actions"></div></div>
-  <div class="page-content">
-    <div class="crm-tabs" id="crm-under-tabs">
-      <button class="crm-tab active" id="crm-tab-prospeccao" onclick="switchCrmTab('prospeccao')">Prospecção</button>
-      <button class="crm-tab" id="crm-tab-ativos" onclick="switchCrmTab('ativos')">Pipeline Ativos</button>
-      <!-- Módulos novos do CRM Under (app em /crm, usando os dados deste sistema) -->
-      <button class="crm-tab crm-mod" data-rota="/tarefas" onclick="crmModulo(this)">Tarefas do dia</button>
-      <button class="crm-tab crm-mod" data-rota="/clientes" onclick="crmModulo(this)">Clientes</button>
-      <button class="crm-tab crm-mod" data-rota="/painel" onclick="crmModulo(this)">Painel</button>
-      <button class="crm-tab crm-mod" data-rota="/faturamento" onclick="crmModulo(this)">Faturamento e comissões</button>
-      <button class="crm-tab crm-mod" data-rota="/assistente" onclick="crmModulo(this)">✨ Robertão</button>
-      <button class="crm-tab crm-mod" data-rota="/configuracoes" onclick="crmModulo(this)">Configurações</button>
-    </div>
-    <div id="crm-under-content"></div>
-    <iframe id="frame-crm" title="CRM Under" style="display:none;width:100%;height:calc(100vh - 170px);border:none;background:transparent"></iframe>
-  </div>
+<div class="page" id="page-otb">
+  <div class="topbar"><h1>OTB por cliente</h1><div class="topbar-actions"><button class="btn btn-secondary btn-sm" onclick="ocExportar()">⬇ Exportar Excel</button></div></div>
+  <div class="page-content" id="oc-host"></div>
 </div>
 
 <!-- DETALHE CLIENTE -->
@@ -4748,6 +4734,7 @@ function saveCrmData(d){
 
 function switchCrmTab(tab){
   crmTab=tab;
+  if(!document.getElementById('crm-tab-'+tab)) return;
   document.querySelectorAll('.crm-tab').forEach(t=>t.classList.remove('active'));
   document.getElementById('crm-tab-'+tab).classList.add('active');
   const fr=document.getElementById('frame-crm'), ct=document.getElementById('crm-under-content');
@@ -4765,6 +4752,7 @@ function crmModulo(btn){
 }
 
 function renderCRM(){
+  if(!document.getElementById('crm-under-content')) return; // área CRM Under removida (dez/2026)
   const d=getCrmData();
   const stages=crmTab==='prospeccao'?STAGES_PROSP:STAGES_ATIVOS;
   const items=d[crmTab]||[];
@@ -10334,7 +10322,8 @@ body.sb-collapsed .nav-item:hover::after{content:attr(data-tip);position:absolut
     inadimplencia:function(){try{loadFrame('frame-inad','inad');}catch(e){}},
     cobrar:function(){try{navToPage('inadimplencia');inadTab('cobrar');}catch(e){}},
     acordos:function(){try{navToPage('inadimplencia');inadTab('acordos');}catch(e){}},
-    crm:function(){try{switchCrmTab(crmTab);}catch(e){}},
+    crm:function(){try{navToPage('otb');ocCarregar();}catch(e){}},
+    otb:function(){try{ocCarregar();}catch(e){}},
     assistente:function(){try{iaCompras();}catch(e){}},
     posvendas:function(){try{loadPosVenda();}catch(e){}},
     notas:function(){try{loadNotas();}catch(e){}},
@@ -16533,6 +16522,292 @@ function montaLinhas(itens){
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',instalar); else instalar();
   window.pdiRender=renderImportar; window.pdpRender=renderProdutos; window.pdiLerPdf=lerPdf; // usados nos testes
+})();
+</script>
+<script id="otb-cliente-js">
+/* ===== OTB POR CLIENTE: análise das compras anteriores de cada cliente em cada marca =====
+   - Última compra, compra anterior e variação; ticket médio (média do que comprou por coleção); total do histórico.
+   - OTB da coleção escolhida: sugestão = o que comprou na mesma estação do ano anterior (sem isso, o ticket médio).
+     Pode ajustar à mão (sistema/otb_valores). Mostra quanto já comprou na coleção e quanto falta.
+   - Perfil de compra por tipo de produto: calculado dos pedidos com produtos (PDF importado ou pedido manual);
+     dá para digitar os % (sistema/otb_perfis). Sem pedido do cliente, mostra a média dos clientes da marca. */
+(function(){
+  var TIPOS=['Camisaria','Camisetas','Polos','Calças','Jeans','Bermudas','Malhas/Tricot','Moletom','Jaquetas','Calçados','Acessórios','Íntimo/Praia','Perfumes','Outros'];
+  // a ordem importa: o primeiro que bater define o tipo (ex.: "Calça Jeans" é Jeans; "Bermuda Praia" é Íntimo/Praia)
+  var REGRAS=[
+    ['Perfumes',/perfum|colonia|eau de|desodorante|body splash|\bedt\b|\bedp\b/],
+    ['Calçados',/\btenis|sapat|calcado|chinelo|\bbotas?\b|mocassim|sandalia|slip on|loafer|papete|alpargata|sneaker/],
+    ['Íntimo/Praia',/cueca|sunga|boxer|\bmeias?\b(?!\s*malha)|pijama|praia|\bintimo|\bbanho\b|samba cancao/],
+    ['Acessórios',/mochila|necessaire|carteira|bolsa|\bbones?\b|garrafa|\bcinto|oculos|chapeu|gorro|cachecol|\bluvas?\b|\bmala\b|pochete|chaveiro|squeeze|toalha|\bbag\b|porta /],
+    ['Jaquetas',/jaqueta|casaco|blazer|colete|parka|corta ?vento|sobretudo|jacket|bomber|puffer|trench/],
+    ['Moletom',/moletom|moleton|hoodie|blusao/],
+    ['Malhas/Tricot',/trico|sueter|cardigan|pulover|pullover|sweater/],
+    ['Polos',/\bpolos?\b/],
+    ['Bermudas',/bermuda|\bshorts?\b/],
+    ['Jeans',/jeans|denim/],
+    ['Calças',/\bcalcas?\b|chino|pantalona|jogger|alfaiataria/],
+    ['Camisetas',/camiseta|t ?shirt|regata|\btee\b|henley/],
+    ['Camisaria',/camisa|overshirt/]
+  ];
+  function tn(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim(); }
+  function tipoProduto(nome){ var s=' '+tn(nome)+' '; for(var i=0;i<REGRAS.length;i++) if(REGRAS[i][1].test(s)) return REGRAS[i][0]; return 'Outros'; }
+  window.tipoProduto=tipoProduto;
+
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function N(v){ if(typeof v==='number') return isFinite(v)?v:0; try{ return num(v)||0; }catch(e){ return parseFloat(v)||0; } }
+  function R0(v){ return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0,minimumFractionDigits:0}); }
+  function RF(v){ return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
+  function K(v){ return typeof fmtK==='function'?fmtK(v):R0(v); }
+  function gk(s){ return String(s||'').replace(/[^A-Za-z0-9]/g,''); }
+  function marcaDe(id){ return (MARCAS_CONFIG||[]).find(function(m){ return m.id===id; })||null; }
+  function nomeMarca(id){ var m=marcaDe(id); return m?m.nome:id; }
+  function nomeCli(c){ return c?(c['Nome da Loja']||c['Razão Social']||c.CNPJ):''; }
+  function brD(iso){ var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(iso||''); return m?m[3]+'/'+m[2]+'/'+m[1].slice(2):''; }
+  function pc(x){ return Math.round(x*100)+'%'; }
+  function valorItem(i){ var q=+i.qtd||0; if(i.vtotal!=null&&i.vtotal!=='') return N(i.vtotal); if(i.total!=null&&i.total!=='') return N(i.total); return q*(N(i.preco)||N(i.vunit)); }
+
+  /* ---------- coleções em ordem de tempo: Verão < Alto Verão < Inverno < Alto Inverno (do mesmo ano) ---------- */
+  function chave(col){ var s=tn(col), m=s.match(/(\d{4}|\d{2})(?!.*\d)/); if(!m) return null; var y=+m[1]; if(y<100) y+=2000;
+    var r=/alto inv|\bai\b/.test(s)?3:/alto ver|\bav\b/.test(s)?1:/\binv/.test(s)?2:/\bver/.test(s)?0:/spring|primavera/.test(s)?0:/summer/.test(s)?1:/fall|autumn|outono/.test(s)?2:/holiday/.test(s)?3:-1;
+    return r<0?null:y*10+r; }
+  function rotulo(k){ return ['Verão','Alto Verão','Inverno','Alto Inverno'][k%10]+' '+String(Math.floor(k/10)).slice(2); }
+
+  /* ---------- valores ajustados à mão (OTB) e perfis digitados: guardados na nuvem para toda a equipe ---------- */
+  var OTBV={}, PERF={}, LS_O='otb_valores_v1', LS_P='otb_perfis_v1';
+  try{ OTBV=JSON.parse(localStorage.getItem(LS_O)||'{}')||{}; }catch(e){ OTBV={}; }
+  try{ PERF=JSON.parse(localStorage.getItem(LS_P)||'{}')||{}; }catch(e){ PERF={}; }
+  function ouvir(){ var t=0; (function tenta(){
+    if(!(window._db&&window._fbOnSnapshot&&window._fbDoc)){ if(t++<80) setTimeout(tenta,250); return; }
+    try{ window._fbOnSnapshot(window._fbDoc(window._db,'sistema','otb_valores'),function(sn){ OTBV=(sn.exists()&&sn.data().map)||{}; try{ localStorage.setItem(LS_O,JSON.stringify(OTBV)); }catch(e){} agendar(); },function(e){ console.warn('[otb]',e); }); }catch(e){}
+    try{ window._fbOnSnapshot(window._fbDoc(window._db,'sistema','otb_perfis'),function(sn){ PERF=(sn.exists()&&sn.data().map)||{}; try{ localStorage.setItem(LS_P,JSON.stringify(PERF)); }catch(e){} agendar(); },function(e){ console.warn('[otb]',e); }); }catch(e){}
+  })(); }
+  function gravar(docId,store,lsKey,k,v){
+    store[k]=v; try{ localStorage.setItem(lsKey,JSON.stringify(store)); }catch(e){}
+    if(window._db&&window._fbSetDoc&&window._fbDoc){ var m={}; m[k]=v;
+      try{ window._fbSetDoc(window._fbDoc(window._db,'sistema',docId),{map:m,at:new Date().toISOString()},{merge:true}).catch(function(e){ console.warn('[otb]',e); alert('Não consegui salvar na nuvem. Confira a internet e tente de novo.'); }); }catch(e){ console.warn('[otb]',e); } }
+  }
+  function perfilManual(rk){ var s=PERF[rk]; if(!s) return null; try{ var o=typeof s==='string'?JSON.parse(s):s; return o&&Object.keys(o).length?o:null; }catch(e){ return null; } }
+
+  /* ---------- dados: uma linha por cliente × marca, com o histórico por coleção ---------- */
+  function dados(){
+    var cm={}, nomes={}, cont={}, linhas=[], PI={}, PM={};
+    (clientes||[]).forEach(function(c){ if(c&&c.CNPJ) cm[c.CNPJ]=c; });
+    (typeof pedidos!=='undefined'&&Array.isArray(pedidos)?pedidos:[]).forEach(function(p){ if(!p||!p.cnpj||!p.marca) return;
+      (PI[p.cnpj+'|'+p.marca]=PI[p.cnpj+'|'+p.marca]||[]).push(p); (PM[p.marca]=PM[p.marca]||[]).push(p); });
+    (compras||[]).forEach(function(r){ if(!r||!r.CNPJ||!cm[r.CNPJ]) return; var pm={};
+      Object.keys(r).forEach(function(k){ var ix=k.indexOf('__'); if(ix<=0) return; var mid=k.slice(0,ix), col=String(k.slice(ix+2)).trim(), v=N(r[k]);
+        if(!(v>0)||!marcaDe(mid)) return; var ck=chave(col), kk=ck==null?'x'+tn(col):String(ck);
+        if(ck!=null){ (nomes[ck]=nomes[ck]||{})[col]=((nomes[ck]||{})[col]||0)+1; (cont[ck]=cont[ck]||{})[r.CNPJ]=1; }
+        var o=pm[mid]||(pm[mid]={}), h=o[kk]||(o[kk]={k:ck,col:col,v:0}); h.v+=v; });
+      Object.keys(pm).forEach(function(mid){ linhas.push({cnpj:r.CNPJ,c:cm[r.CNPJ],mid:mid,rk:gk(r.CNPJ)+'|'+mid,
+        hist:Object.keys(pm[mid]).map(function(x){ return pm[mid][x]; }).sort(function(a,b){ return (a.k==null?-1:a.k)-(b.k==null?-1:b.k); }),
+        peds:(PI[r.CNPJ+'|'+mid]||[]).slice().sort(function(a,b){ return String(b.data||'').localeCompare(String(a.data||'')); })}); });
+    });
+    return {linhas:linhas,nomes:nomes,cont:cont,PM:PM};
+  }
+  function nomeCol(D,k){ var o=D.nomes[k]; if(!o) return rotulo(k); return Object.keys(o).sort(function(a,b){ return o[b]-o[a]; })[0]; }
+  function alvoPadrao(D){ var ks=Object.keys(D.cont).map(Number); if(!ks.length) return null;
+    var bons=ks.filter(function(k){ return Object.keys(D.cont[k]).length>=10; }); return Math.max.apply(null,bons.length?bons:ks); }
+  function calc(l,T){
+    var hv=l.hist.filter(function(h){ return h.k!=null; });
+    l.ult=hv[hv.length-1]||null; l.ant=hv[hv.length-2]||null;
+    l.vari=(l.ult&&l.ant&&l.ant.v>0)?(l.ult.v-l.ant.v)/l.ant.v:null;
+    l.total=l.hist.reduce(function(a,h){ return a+h.v; },0); l.n=l.hist.length; l.ticket=l.n?l.total/l.n:0;
+    l.alvo=0; l.base=0; hv.forEach(function(h){ if(h.k===T) l.alvo+=h.v; if(h.k===T-10) l.base+=h.v; });
+    // sugestão: mesma estação do ano anterior; sem ela, o ticket médio (só se comprou no último ano); senão zero
+    var recente=!!(l.ult&&l.ult.k>=T-10);
+    l.otbSug=l.base>0?l.base:(recente?l.ticket:0); l.otbFonte=l.base>0?'mesma estação do ano anterior':(recente?'ticket médio':'sem compra no último ano');
+    var man=OTBV[l.rk+'|'+T]; l.otbMan=(man!=null&&man!==''&&isFinite(+man));
+    l.otb=l.otbMan?+man:l.otbSug; l.saldo=l.otb-l.alvo;
+    l.ultPed=null; if(l.ult) l.ultPed=l.peds.find(function(p){ return chave(p.colecao)===l.ult.k; })||null;
+    l.perf=perfil(l); return l;
+  }
+  // perfil por tipo: digitado > dos pedidos do cliente; devolve [{t,p,v,q}] em ordem do maior
+  function perfilDe(peds){ var t={}, tot=0, pcs=0, n=0;
+    (peds||[]).forEach(function(p){ var tem=false; (p.itens||[]).forEach(function(i){ var q=+i.qtd||0; if(!(q>0)||!(i.produto||i.ref)) return;
+      var v=valorItem(i), tp=tipoProduto(i.produto||i.ref), o=t[tp]||(t[tp]={v:0,q:0}); o.v+=v; o.q+=q; tot+=v; pcs+=q; tem=true; }); if(tem) n++; });
+    if(!n) return null;
+    var L=Object.keys(t).map(function(k){ return {t:k,p:tot>0?t[k].v/tot:t[k].q/pcs,v:t[k].v,q:t[k].q}; }).sort(function(a,b){ return b.p-a.p; });
+    return {lista:L,n:n,pecas:pcs,valor:tot};
+  }
+  function perfil(l){ var m=perfilManual(l.rk);
+    if(m){ var s=0; Object.keys(m).forEach(function(k){ s+=+m[k]||0; }); if(s>0) return {fonte:'manual',lista:Object.keys(m).filter(function(k){ return +m[k]>0; }).map(function(k){ return {t:k,p:(+m[k])/s}; }).sort(function(a,b){ return b.p-a.p; })}; }
+    var a=perfilDe(l.peds); if(a){ a.fonte='pedidos'; return a; } return null; }
+
+  /* ---------- tela ---------- */
+  var S={q:'',mid:'',gestor:'',T:null,sit:'',grp:'',ord:'ult',lim:60,aberto:{},edOtb:{},edPerf:{}}, ULT={D:null,map:{}};
+  var COR_G={A:'var(--success)',B:'var(--accent-text)',C:'var(--warning-text)',D:'var(--error)'};
+  function grupos(){ try{ return JSON.parse(localStorage.getItem('pv_grupos_v1')||'{}')||{}; }catch(e){ return {}; } }
+  function opt(v,l,cur){ return '<option value="'+esc(v)+'"'+(String(v)===String(cur)?' selected':'')+'>'+esc(l)+'</option>'; }
+  function variacao(x){ if(x==null) return '<span style="color:var(--ink-muted)">—</span>'; var p=Math.round(x*100);
+    if(p===0) return '<span style="color:var(--ink-muted)">= 0%</span>';
+    return '<span style="color:'+(p>0?'var(--success)':'var(--error)')+';font-weight:600">'+(p>0?'▲ +':'▼ ')+p+'%</span>'; }
+  function topPerfil(pf){ if(!pf) return '<span style="color:var(--ink-muted)">—</span>';
+    return pf.lista.slice(0,2).map(function(x){ return esc(x.t)+' '+pc(x.p); }).join(' · ')+(pf.fonte==='manual'?' <span style="color:var(--ink-muted)">(digitado)</span>':''); }
+  function barra(p,cor){ return '<div style="height:8px;border-radius:4px;background:var(--bg-soft);min-width:60px"><div style="height:8px;border-radius:4px;width:'+Math.max(0,Math.min(100,p*100)).toFixed(1)+'%;background:'+(cor||'var(--primary)')+'"></div></div>'; }
+
+  function render(){
+    var host=document.getElementById('oc-host'); if(!host) return;
+    var D=dados(); ULT.D=D; if(S.T==null||!D.cont[S.T]) S.T=alvoPadrao(D); var T=S.T;
+    if(T==null){ host.innerHTML='<div class="panel" style="padding:1.4rem;text-align:center;color:var(--ink-muted)">Ainda não há compras lançadas.</div>'; return; }
+    var nT=nomeCol(D,T), G=grupos(), q=tn(S.q), qd=String(S.q||'').replace(/\D/g,'');
+    ULT.map={};
+    var L=D.linhas.map(function(l){ calc(l,T); ULT.map[l.rk]=l; return l; }).filter(function(l){
+      if(S.mid&&l.mid!==S.mid) return false;
+      if(S.gestor&&((marcaDe(l.mid)||{}).gestor||'')!==S.gestor) return false;
+      if(S.grp){ var g=G[gk(l.cnpj)]||''; if(S.grp==='-'?!!g:g!==S.grp) return false; }
+      if(q){ var c=l.c||{}, t=tn([c['Nome da Loja'],c['Razão Social'],c.Cidade].join(' ')); if(t.indexOf(q)<0&&!(qd.length>=4&&String(l.cnpj).replace(/\D/g,'').indexOf(qd)>=0)) return false; }
+      if(S.sit==='nao'&&l.alvo>0) return false;
+      if(S.sit==='menos'&&!(l.alvo>0&&l.saldo>0)) return false;
+      if(S.sit==='bateu'&&!(l.alvo>0&&l.saldo<=0)) return false;
+      if(S.sit==='queda'&&!(l.vari!=null&&l.vari<0)) return false;
+      if(S.sit==='semperfil'&&l.perf) return false;
+      return true; });
+    var ord={ult:function(a,b){ return (b.ult?b.ult.v:0)-(a.ult?a.ult.v:0); },saldo:function(a,b){ return b.saldo-a.saldo; },ticket:function(a,b){ return b.ticket-a.ticket; },
+      queda:function(a,b){ return (a.vari==null?9:a.vari)-(b.vari==null?9:b.vari); },total:function(a,b){ return b.total-a.total; },
+      nome:function(a,b){ return nomeCli(a.c).localeCompare(nomeCli(b.c),'pt-BR')||nomeMarca(a.mid).localeCompare(nomeMarca(b.mid),'pt-BR'); }}[S.ord];
+    if(ord) L.sort(ord);
+    var cl={}, otb=0, alvo=0, falta=0; L.forEach(function(l){ cl[l.cnpj]=1; otb+=l.otb; alvo+=l.alvo; if(l.saldo>0) falta+=l.saldo; });
+    var gest=[]; (MARCAS_CONFIG||[]).forEach(function(m){ if(m.gestor&&gest.indexOf(m.gestor)<0) gest.push(m.gestor); });
+    var cols=Object.keys(D.cont).map(Number).sort(function(a,b){ return b-a; });
+    var h='<div style="font-size:.8rem;color:var(--ink-muted);margin-bottom:.8rem">Quanto cada cliente comprou em cada marca: a última compra, a anterior, o ticket médio e o perfil por tipo de produto. '+
+      'O <b>OTB</b> é quanto o cliente tem para comprar na coleção escolhida: a sugestão é o que ele comprou na mesma estação do ano anterior (sem isso, o ticket médio; quem não compra há mais de um ano fica com zero). Dá para ajustar.</div>'+
+      '<div class="md-kpis">'+
+        '<div class="md-kpi"><div class="md-kpi-ic">🏬</div><div><div class="v">'+Object.keys(cl).length+'</div><div class="l">Clientes</div></div></div>'+
+        '<div class="md-kpi"><div class="md-kpi-ic">🎯</div><div><div class="v">'+esc(K(otb))+'</div><div class="l">OTB '+esc(nT)+'</div></div></div>'+
+        '<div class="md-kpi"><div class="md-kpi-ic">🛒</div><div><div class="v">'+esc(K(alvo))+'</div><div class="l">Já comprado '+esc(nT)+'</div></div></div>'+
+        '<div class="md-kpi"><div class="md-kpi-ic">⏳</div><div><div class="v">'+esc(K(falta))+'</div><div class="l">Falta comprar</div></div></div></div>'+
+      '<div style="display:flex;gap:.45rem;flex-wrap:wrap;margin:1rem 0 .7rem">'+
+        '<input class="search" style="flex:1;min-width:200px" placeholder="Buscar cliente, cidade ou CNPJ…" value="'+esc(S.q)+'" oninput="ocF(\'q\',this.value)">'+
+        '<select class="select" title="Coleção do OTB" onchange="ocF(\'T\',+this.value)">'+cols.map(function(k){ return opt(k,'OTB: '+nomeCol(D,k),T); }).join('')+'</select>'+
+        '<select class="select" onchange="ocF(\'mid\',this.value)">'+opt('','Todas as marcas',S.mid)+(MARCAS_CONFIG||[]).map(function(m){ return opt(m.id,m.nome,S.mid); }).join('')+'</select>'+
+        '<select class="select" onchange="ocF(\'gestor\',this.value)">'+opt('','Todos os gestores',S.gestor)+gest.map(function(g){ return opt(g,g,S.gestor); }).join('')+'</select>'+
+        '<select class="select" onchange="ocF(\'grp\',this.value)">'+opt('','Todos os grupos',S.grp)+['A','B','C','D'].map(function(g){ return opt(g,'Grupo '+g,S.grp); }).join('')+opt('-','Sem grupo',S.grp)+'</select>'+
+        '<select class="select" onchange="ocF(\'sit\',this.value)">'+opt('','Todas as situações',S.sit)+opt('nao','Ainda não comprou '+nT,S.sit)+opt('menos','Comprou menos que o OTB',S.sit)+opt('bateu','Já atingiu o OTB',S.sit)+opt('queda','Última compra menor que a anterior',S.sit)+opt('semperfil','Sem perfil por tipo',S.sit)+'</select>'+
+        '<select class="select" onchange="ocF(\'ord\',this.value)">'+opt('ult','Maior última compra',S.ord)+opt('saldo','Mais falta comprar',S.ord)+opt('ticket','Maior ticket médio',S.ord)+opt('total','Maior total',S.ord)+opt('queda','Maior queda',S.ord)+opt('nome','Nome do cliente',S.ord)+'</select>'+
+      '</div>';
+    if(!L.length){ host.innerHTML=h+'<div class="panel" style="padding:1.4rem;text-align:center;color:var(--ink-muted)">Nenhum cliente com esse filtro.</div>'; return; }
+    h+='<div class="panel" style="padding:0"><div class="table-wrap"><table style="font-size:.82rem"><thead><tr>'+
+      '<th>Cliente</th><th>Marca</th><th style="text-align:right">Última compra</th><th style="text-align:right">Anterior</th><th style="text-align:right">Variação</th><th style="text-align:right">Ticket médio</th>'+
+      '<th style="text-align:right">OTB '+esc(nT)+'</th><th style="text-align:right">Comprado '+esc(nT)+'</th><th style="text-align:right">Falta</th><th>Perfil por tipo</th></tr></thead><tbody>';
+    L.slice(0,S.lim).forEach(function(l){ var c=l.c||{}, g=G[gk(l.cnpj)]||'', ab=!!S.aberto[l.rk];
+      h+='<tr style="cursor:pointer'+(ab?';background:var(--bg-soft)':'')+'" onclick="ocAbrir(\''+l.rk+'\')">'+
+        '<td><div style="font-weight:600">'+(ab?'▾ ':'▸ ')+(COR_G[g]?'<span style="display:inline-block;min-width:1.2rem;text-align:center;border-radius:4px;font-size:.68rem;font-weight:700;padding:0 .25rem;margin-right:.3rem;background:'+COR_G[g]+';color:var(--surface)">'+g+'</span>':'')+esc(nomeCli(c))+'</div><div style="font-size:.72rem;color:var(--ink-muted)">'+esc(c.Cidade||'')+'</div></td>'+
+        '<td>'+esc(nomeMarca(l.mid))+'<div style="font-size:.72rem;color:var(--ink-muted)">'+esc((marcaDe(l.mid)||{}).gestor||'')+'</div></td>'+
+        '<td style="text-align:right;white-space:nowrap"><b>'+(l.ult?esc(R0(l.ult.v)):'—')+'</b><div style="font-size:.72rem;color:var(--ink-muted)">'+(l.ult?esc(l.ult.col):'')+(l.ultPed&&l.ultPed.data?' · '+esc(brD(l.ultPed.data)):'')+'</div></td>'+
+        '<td style="text-align:right;white-space:nowrap">'+(l.ant?esc(R0(l.ant.v)):'—')+'<div style="font-size:.72rem;color:var(--ink-muted)">'+(l.ant?esc(l.ant.col):'')+'</div></td>'+
+        '<td style="text-align:right;white-space:nowrap">'+variacao(l.vari)+'</td>'+
+        '<td style="text-align:right;white-space:nowrap">'+esc(R0(l.ticket))+'<div style="font-size:.72rem;color:var(--ink-muted)">'+l.n+' coleç'+(l.n===1?'ão':'ões')+'</div></td>'+
+        '<td style="text-align:right;white-space:nowrap"><b>'+esc(R0(l.otb))+'</b><div style="font-size:.72rem;color:var(--ink-muted)">'+(l.otbMan?'ajustado':(l.base>0?'base '+esc(nomeCol(D,T-10)):(l.otbSug>0?'base ticket médio':'sem compra recente')))+'</div></td>'+
+        '<td style="text-align:right;white-space:nowrap">'+(l.alvo>0?esc(R0(l.alvo)):'<span style="color:var(--ink-muted)">ainda não</span>')+'</td>'+
+        '<td style="text-align:right;white-space:nowrap">'+(l.saldo>0?'<b>'+esc(R0(l.saldo))+'</b>':(l.alvo>0?'<span style="color:var(--success);font-weight:600">✓ atingiu</span>':'—'))+'</td>'+
+        '<td style="font-size:.76rem;white-space:normal;min-width:140px">'+topPerfil(l.perf)+'</td></tr>';
+      if(ab) h+='<tr><td colspan="10" style="background:var(--bg-soft);padding:.8rem 1rem;cursor:default">'+detalhe(l,D,T)+'</td></tr>';
+    });
+    h+='</tbody></table></div></div>';
+    if(L.length>S.lim) h+='<div style="text-align:center;margin:.8rem 0"><button class="btn btn-secondary btn-sm" onclick="ocMais()">Mostrar mais ('+(L.length-S.lim)+' restantes)</button></div>';
+    host.innerHTML=h;
+  }
+
+  function detalhe(l,D,T){
+    var nT=nomeCol(D,T), mx=Math.max.apply(null,l.hist.map(function(x){ return x.v; }).concat([1])), rk=l.rk, mn=nomeMarca(l.mid);
+    var caixa='background:var(--bg-card);border:1px solid var(--line);border-radius:10px;padding:.8rem .9rem;min-width:0';
+    // 1) histórico por coleção
+    var h='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:.8rem" onclick="event.stopPropagation()">';
+    h+='<div style="'+caixa+'"><div style="font-weight:600;font-size:.84rem;margin-bottom:.5rem">Compras de '+esc(nomeCli(l.c))+' na '+esc(mn)+'</div>'+
+      l.hist.map(function(x){ var dest=x.k===T; return '<div style="display:grid;grid-template-columns:104px 1fr 84px;gap:.5rem;align-items:center;font-size:.78rem;margin:.22rem 0'+(dest?';font-weight:700':'')+'"><span>'+esc(x.col)+'</span>'+barra(x.v/mx)+'<span style="text-align:right">'+esc(R0(x.v))+'</span></div>'; }).join('')+
+      '<div style="font-size:.76rem;color:var(--ink-muted);margin-top:.55rem;line-height:1.55">Ticket médio <b style="color:var(--ink)">'+esc(RF(l.ticket))+'</b> (média de '+l.n+' coleç'+(l.n===1?'ão':'ões')+') · Total <b style="color:var(--ink)">'+esc(R0(l.total))+'</b>'+
+        (l.base>0?'<br>Mesma estação do ano anterior ('+esc(nomeCol(D,T-10))+'): <b style="color:var(--ink)">'+esc(R0(l.base))+'</b>':'');
+    var pp=l.peds.reduce(function(a,p){ return a+(+p.totalPecas||0); },0), pv=l.peds.filter(function(p){ return +p.totalPecas>0; }).reduce(function(a,p){ return a+N(p.totalGeral); },0);
+    if(pp>0) h+='<br>Preço médio por peça nos pedidos: <b style="color:var(--ink)">'+esc(RF(pv/pp))+'</b> ('+pp+' peças)';
+    h+='</div></div>';
+    // 2) OTB da coleção
+    h+='<div style="'+caixa+'"><div style="font-weight:600;font-size:.84rem;margin-bottom:.5rem">OTB '+esc(nT)+'</div>'+
+      '<div style="display:grid;grid-template-columns:1fr auto;gap:.3rem .8rem;font-size:.8rem">'+
+        '<span>OTB '+(l.otbMan?'(ajustado à mão)':'(sugestão: '+esc(l.otbFonte)+')')+'</span><b style="text-align:right">'+esc(R0(l.otb))+'</b>'+
+        '<span>Já comprado em '+esc(nT)+'</span><span style="text-align:right">'+esc(R0(l.alvo))+'</span>'+
+        '<span>'+(l.saldo>0?'Falta comprar':'Passou do OTB em')+'</span><b style="text-align:right;color:'+(l.saldo>0?'var(--ink)':'var(--success)')+'">'+esc(R0(Math.abs(l.saldo)))+'</b></div>'+
+      (l.otb>0?'<div style="margin-top:.5rem">'+barra(Math.min(1,l.alvo/l.otb),l.alvo>=l.otb?'var(--success)':'var(--primary)')+'<div style="font-size:.7rem;color:var(--ink-muted);margin-top:.2rem">'+pc(l.alvo/l.otb)+' do OTB já comprado</div></div>':'');
+    if(S.edOtb[rk]) h+='<div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;margin-top:.6rem"><input class="form-input" style="width:140px" type="number" min="0" step="100" id="oc-otb-'+rk.replace(/\|/g,'_')+'" value="'+Math.round(l.otb)+'">'+
+      '<button class="btn btn-primary btn-sm" onclick="ocOtbSalvar(\''+rk+'\')">Salvar</button><button class="btn btn-secondary btn-sm" onclick="ocOtbEditar(\''+rk+'\')">Cancelar</button></div>';
+    else h+='<div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem"><button class="btn btn-secondary btn-sm" onclick="ocOtbEditar(\''+rk+'\')">Ajustar OTB</button>'+
+      (l.otbMan?'<button class="btn btn-ghost btn-sm" onclick="ocOtbSalvar(\''+rk+'\',true)">Voltar à sugestão ('+esc(R0(l.otbSug))+')</button>':'')+'</div>';
+    // pedidos cadastrados
+    if(l.peds.length){ h+='<div style="font-weight:600;font-size:.8rem;margin:.8rem 0 .3rem">Pedidos cadastrados ('+l.peds.length+')</div>'+
+      l.peds.slice(0,8).map(function(p){ return '<div style="display:flex;gap:.5rem;align-items:center;font-size:.76rem;padding:.25rem 0;border-top:1px solid var(--line)"><span style="flex:1">'+esc(brD(p.data)||'')+' · '+esc(p.colecao||'')+(p.numPedido?' · nº '+esc(p.numPedido):'')+' · <b>'+esc(R0(N(p.totalGeral)))+'</b>'+(+p.totalPecas?' · '+p.totalPecas+' pç':'')+'</span>'+
+        '<button class="btn btn-ghost btn-sm" onclick="pedVerDetalhe(\''+String(p.id).replace(/[^A-Za-z0-9_-]/g,'')+'\')">Ver</button></div>'; }).join(''); }
+    h+='</div>';
+    // 3) perfil por tipo de produto
+    var pf=l.perf, ref=null, nota='';
+    if(!pf){ ref=perfilDe(D.PM[l.mid]); if(ref) ref.fonte='marca'; }
+    var mostra=pf||ref;
+    if(pf&&pf.fonte==='manual') nota='Digitado por vocês.';
+    else if(pf) nota='Calculado de '+pf.n+' pedido'+(pf.n===1?'':'s')+' com produtos ('+pf.pecas+' peças), pelo valor.';
+    else if(ref) nota='Este cliente ainda não tem pedido com produtos. Abaixo, a <b>média dos clientes da '+esc(mn)+'</b> ('+ref.n+' pedido'+(ref.n===1?'':'s')+').';
+    else nota='Ainda não há pedidos com produtos na '+esc(mn)+'. Importe o PDF do pedido em <b>Cadastro de pedidos</b> ou digite os % abaixo.';
+    h+='<div style="'+caixa+'"><div style="font-weight:600;font-size:.84rem;margin-bottom:.3rem">Perfil de compra por tipo</div><div style="font-size:.74rem;color:var(--ink-muted);margin-bottom:.5rem">'+nota+'</div>';
+    if(S.edPerf[rk]){
+      var atual={}; (mostra?mostra.lista:[]).forEach(function(x){ atual[x.t]=Math.round(x.p*100); });
+      h+='<div style="display:grid;grid-template-columns:1fr 70px;gap:.25rem .5rem;align-items:center;font-size:.78rem">'+
+        TIPOS.map(function(t,i){ return '<label for="oc-pf-'+i+'">'+esc(t)+'</label><input class="form-input" style="padding:.2rem .4rem" type="number" min="0" max="100" id="oc-pf-'+i+'" value="'+(atual[t]||'')+'" oninput="ocPfSoma()">'; }).join('')+
+        '</div><div id="oc-pf-soma" style="font-size:.76rem;margin:.4rem 0">'+somaTxt(TIPOS.reduce(function(a,t){ return a+(atual[t]||0); },0))+'</div>'+
+        '<div style="display:flex;gap:.4rem;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="ocPfSalvar(\''+rk+'\')">Salvar</button><button class="btn btn-secondary btn-sm" onclick="ocPfEditar(\''+rk+'\')">Cancelar</button></div>';
+    }else{
+      if(mostra) h+='<div style="display:grid;grid-template-columns:96px 1fr 40px'+(l.otb>0?' 84px':'')+';gap:.25rem .5rem;align-items:center;font-size:.78rem">'+
+        (l.otb>0?'<span></span><span></span><span style="font-size:.68rem;color:var(--ink-muted);text-align:right">%</span><span style="font-size:.68rem;color:var(--ink-muted);text-align:right">no OTB</span>':'')+
+        mostra.lista.map(function(x){ return '<span>'+esc(x.t)+'</span>'+barra(x.p,ref&&!pf?'var(--ink-muted)':null)+'<span style="text-align:right">'+pc(x.p)+'</span>'+(l.otb>0?'<span style="text-align:right">'+esc(R0(l.otb*x.p))+'</span>':''); }).join('')+'</div>';
+      h+='<div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem"><button class="btn btn-secondary btn-sm" onclick="ocPfEditar(\''+rk+'\')">'+(pf&&pf.fonte==='manual'?'Ajustar %':'Digitar %')+'</button>'+
+        (pf&&pf.fonte==='manual'?'<button class="btn btn-ghost btn-sm" onclick="ocPfSalvar(\''+rk+'\',true)">Apagar o digitado</button>':'')+'</div>';
+    }
+    h+='</div></div>';
+    return h;
+  }
+  function somaTxt(s){ return 'Soma: <b>'+s+'%</b>'+(s===100?' ✓':(s>0?' <span style="color:var(--ink-muted)">(ao salvar, o sistema ajusta para dar 100%)</span>':'')); }
+
+  /* ---------- ações ---------- */
+  var tq=null, tA=null;
+  function visivel(){ var p=document.getElementById('page-otb'); return !!(p&&p.style.display!=='none'); }
+  function agendar(){ clearTimeout(tA); tA=setTimeout(function(){ if(visivel()&&!Object.keys(S.edOtb).length&&!Object.keys(S.edPerf).length) render(); },300); }
+  window.ocCarregar=function(){ render(); };
+  window.ocF=function(k,v){ S[k]=v; S.lim=60; clearTimeout(tq); tq=setTimeout(function(){ render(); if(k==='q'){ var i=document.querySelector('#oc-host input.search'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } } },k==='q'?200:0); };
+  window.ocAbrir=function(rk){ S.aberto[rk]=!S.aberto[rk]; render(); };
+  window.ocMais=function(){ S.lim+=60; render(); };
+  window.ocOtbEditar=function(rk){ if(S.edOtb[rk]) delete S.edOtb[rk]; else S.edOtb[rk]=1; render(); var i=document.getElementById('oc-otb-'+rk.replace(/\|/g,'_')); if(i){ i.focus(); i.select(); } };
+  window.ocOtbSalvar=function(rk,limpar){ var l=ULT.map[rk]; if(!l) return; var k=rk+'|'+S.T;
+    if(limpar){ gravar('otb_valores',OTBV,LS_O,k,null); }
+    else{ var i=document.getElementById('oc-otb-'+rk.replace(/\|/g,'_')), v=i?parseFloat(String(i.value).replace(',','.')):NaN;
+      if(!isFinite(v)||v<0){ alert('Digite um valor válido para o OTB.'); return; } gravar('otb_valores',OTBV,LS_O,k,Math.round(v*100)/100); }
+    delete S.edOtb[rk]; render(); };
+  window.ocPfEditar=function(rk){ if(S.edPerf[rk]) delete S.edPerf[rk]; else S.edPerf[rk]=1; render(); };
+  window.ocPfSoma=function(){ var s=0; TIPOS.forEach(function(t,i){ var e=document.getElementById('oc-pf-'+i); s+=e?(parseFloat(e.value)||0):0; }); var d=document.getElementById('oc-pf-soma'); if(d) d.innerHTML=somaTxt(Math.round(s)); };
+  window.ocPfSalvar=function(rk,limpar){
+    if(limpar){ gravar('otb_perfis',PERF,LS_P,rk,null); delete S.edPerf[rk]; render(); return; }
+    var o={}, s=0; TIPOS.forEach(function(t,i){ var e=document.getElementById('oc-pf-'+i), v=e?parseFloat(e.value)||0:0; if(v>0){ o[t]=v; s+=v; } });
+    if(!(s>0)){ alert('Digite pelo menos um %.'); return; }
+    Object.keys(o).forEach(function(t){ o[t]=Math.round(o[t]/s*1000)/10; });
+    gravar('otb_perfis',PERF,LS_P,rk,JSON.stringify(o)); delete S.edPerf[rk]; render(); };
+  window.ocExportar=function(){
+    if(typeof XLSX==='undefined'){ alert('A biblioteca do Excel não carregou.'); return; }
+    var D=dados(), T=S.T!=null?S.T:alvoPadrao(D), nT=nomeCol(D,T), G=grupos(), wb=XLSX.utils.book_new(), rows=[], perf=[];
+    D.linhas.forEach(function(l){ calc(l,T); });
+    var L=D.linhas.filter(function(l){ return (!S.mid||l.mid===S.mid)&&(!S.gestor||((marcaDe(l.mid)||{}).gestor||'')===S.gestor); })
+      .sort(function(a,b){ return nomeCli(a.c).localeCompare(nomeCli(b.c),'pt-BR')||nomeMarca(a.mid).localeCompare(nomeMarca(b.mid),'pt-BR'); });
+    L.forEach(function(l){ var c=l.c||{};
+      rows.push({'Cliente':nomeCli(c),'Cidade':c.Cidade||'','CNPJ':l.cnpj,'Grupo':G[gk(l.cnpj)]||'','Marca':nomeMarca(l.mid),'Gestor':(marcaDe(l.mid)||{}).gestor||'',
+        'Última coleção':l.ult?l.ult.col:'','Última compra (R$)':l.ult?Math.round(l.ult.v*100)/100:0,'Coleção anterior':l.ant?l.ant.col:'','Compra anterior (R$)':l.ant?Math.round(l.ant.v*100)/100:0,
+        'Variação %':l.vari==null?'':Math.round(l.vari*1000)/10,'Ticket médio (R$)':Math.round(l.ticket*100)/100,'Coleções compradas':l.n,'Total histórico (R$)':Math.round(l.total*100)/100,
+        ['OTB '+nT+' (R$)']:Math.round(l.otb*100)/100,'Base do OTB':l.otbMan?'ajustado à mão':l.otbFonte,['Comprado '+nT+' (R$)']:Math.round(l.alvo*100)/100,'Falta comprar (R$)':Math.round(Math.max(0,l.saldo)*100)/100,
+        'Perfil por tipo':l.perf?l.perf.lista.map(function(x){ return x.t+' '+pc(x.p); }).join(' · '):''});
+      if(l.perf) l.perf.lista.forEach(function(x){ perf.push({'Cliente':nomeCli(c),'Marca':nomeMarca(l.mid),'Tipo':x.t,'%':Math.round(x.p*1000)/10,['No OTB '+nT+' (R$)']:Math.round(l.otb*x.p*100)/100,'Origem':l.perf.fonte==='manual'?'digitado':'pedidos'}); });
+    });
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'OTB por cliente');
+    if(perf.length) XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(perf),'Perfil por tipo');
+    var d=new Date(); XLSX.writeFile(wb,'OTB_clientes_'+d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)+'.xlsx');
+  };
+  window.ocDados=function(){ var D=dados(), T=S.T!=null?S.T:alvoPadrao(D); D.linhas.forEach(function(l){ calc(l,T); }); return {D:D,T:T}; }; // usado nos testes
+
+  function instalar(){ ouvir(); try{ if(visivel()) render(); }catch(e){} }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',instalar); else instalar();
 })();
 </script>
 <style id="notas-css">
