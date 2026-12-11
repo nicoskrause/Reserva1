@@ -7972,6 +7972,55 @@ window.addEventListener('load', function() {
 });
 
 // ═══════════ GERENCIAR COLEÇÕES ═══════════
+// ── Ordem das coleções: a lista vai da mais antiga (em cima) para a mais nova (embaixo).
+//    O sistema usa essa ordem (a última é a coleção atual; a anterior é a base da projeção), então dá para mudar de posição, mas não inverter a lista toda.
+function colChaveData(col){
+  const s=String(col||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+  const m=s.match(/(\d{4}|\d{2})(?!.*\d)/); if(!m) return null; let y=+m[1]; if(y<100) y+=2000;
+  const r=/alto inv|\bai\b/.test(s)?3:/alto ver|\bav\b/.test(s)?1:/\binv/.test(s)?2:/\bver/.test(s)?0:/spring|primavera/.test(s)?0:/summer/.test(s)?1:/fall|autumn|outono/.test(s)?2:/holiday/.test(s)?3:-1;
+  return r<0?null:y*10+r;
+}
+// em ordem de data; as que não têm estação e ano no nome (ex.: Perfumes) vão para o fim, na mesma ordem
+function colsOrdenadasPorData(lista){
+  return lista.map((c,i)=>({c,i,k:colChaveData(c)})).sort((a,b)=>{ if(a.k==null&&b.k==null) return a.i-b.i; if(a.k==null) return 1; if(b.k==null) return -1; return (a.k-b.k)||(a.i-b.i); }).map(x=>x.c);
+}
+function colsForaDeOrdem(lista){ const o=colsOrdenadasPorData(lista); return o.some((c,i)=>c!==lista[i]); }
+function colsCabecalhoOrdem(titulo,lista,acao,obs){
+  const fora=lista.length>1&&colsForaDeOrdem(lista);
+  return '<div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.3rem"><div style="font-family:var(--serif);font-size:.92rem;flex:1">'+titulo+'</div>'+
+    (lista.length>1?'<button class="btn '+(fora?'btn-primary':'btn-secondary')+' btn-sm" onclick="'+acao+'">↕ Ordenar por data</button>':'')+'</div>'+
+    '<div style="font-size:.74rem;color:'+(fora?'var(--warning-text)':'var(--ink-muted)')+';margin-bottom:.6rem">'+
+    (fora?'⚠ A lista está fora da ordem de data. ':'')+'Da mais antiga (em cima) para a mais nova (embaixo). Use as setas ↑ ↓ para trocar de posição.'+(obs?' '+obs:'')+'</div>';
+}
+function colsSetas(i,n,fn,col){
+  const nm=String(col||'').trim().replace(/"/g,'&quot;');
+  return '<span style="display:inline-flex;gap:.15rem;flex-shrink:0">'+
+    '<button class="btn btn-secondary btn-sm" style="padding:.2rem .55rem;line-height:1;font-size:.9rem;font-weight:600" title="Subir" aria-label="Subir '+nm+'" onclick="'+fn+'('+i+',-1)"'+(i===0?' disabled':'')+'>↑</button>'+
+    '<button class="btn btn-secondary btn-sm" style="padding:.2rem .55rem;line-height:1;font-size:.9rem;font-weight:600" title="Descer" aria-label="Descer '+nm+'" onclick="'+fn+'('+i+',1)"'+(i===n-1?' disabled':'')+'>↓</button></span>';
+}
+function moverColecao(i,d){
+  const j=i+d; if(j<0||j>=COLS.length) return;
+  const t=COLS[i]; COLS[i]=COLS[j]; COLS[j]=t;
+  renderListaColecoes();
+}
+function ordenarColecoesPorData(){
+  if(!colsForaDeOrdem(COLS)){ toast('As coleções já estão na ordem de data','ok'); return; }
+  const o=colsOrdenadasPorData(COLS); COLS.length=0; o.forEach(c=>COLS.push(c));
+  renderListaColecoes(); toast('Coleções em ordem de data. Clique em Salvar para guardar.','ok');
+}
+function moverColecaoMarca(i,d){
+  const mid=_colMarcaAtual; const mc=MARCAS_CONFIG.find(m=>m.id===mid); if(!mc) return;
+  const j=i+d; if(j<0||j>=mc.cols.length) return;
+  const t=mc.cols[i]; mc.cols[i]=mc.cols[j]; mc.cols[j]=t;
+  salvarColecoesMarca(); renderColecoesMarca(); atualizarMarcaTudo(mid);
+}
+function ordenarColecoesMarcaPorData(){
+  const mid=_colMarcaAtual; const mc=MARCAS_CONFIG.find(m=>m.id===mid); if(!mc) return;
+  if(!colsForaDeOrdem(mc.cols)){ toast('As coleções já estão na ordem de data','ok'); return; }
+  const o=colsOrdenadasPorData(mc.cols); mc.cols.length=0; o.forEach(c=>mc.cols.push(c));
+  salvarColecoesMarca(); renderColecoesMarca(); atualizarMarcaTudo(mid);
+  toast('Coleções de '+mc.nome+' em ordem de data','ok');
+}
 function abrirGerenciarColecoes(){
   renderListaColecoes();
   document.getElementById('modal-colecoes').classList.add('open');
@@ -7979,8 +8028,9 @@ function abrirGerenciarColecoes(){
 function renderListaColecoes(){
   const el=document.getElementById('col-lista-atual');
   if(!el) return;
-  el.innerHTML='<div style="font-family:var(--serif);font-size:.92rem;margin-bottom:.6rem">Coleções ativas ('+COLS.length+')</div><div style="display:flex;flex-direction:column;gap:.4rem">'+
+  el.innerHTML=colsCabecalhoOrdem('Coleções ativas ('+COLS.length+')',COLS,'ordenarColecoesPorData()','Clique em <b>Salvar</b> para guardar a nova ordem.')+'<div style="display:flex;flex-direction:column;gap:.4rem">'+
   COLS.map((col,i)=>`<div style="display:flex;align-items:center;gap:.6rem;padding:.5rem .75rem;background:var(--bg-soft);border-radius:7px">
+    ${colsSetas(i,COLS.length,'moverColecao',col)}
     <span style="flex:1;font-size:.84rem;font-weight:500">${col.trim()}</span>
     <input type="number" class="form-input" style="width:130px;font-size:.78rem;font-family:var(--mono);padding:.28rem .5rem;text-align:right"
       value="${METAS[col]||0}" onchange="METAS['${col}']=+this.value;salvarMetasGlobal()" placeholder="Meta R$">
@@ -8082,8 +8132,9 @@ function renderColecoesMarca(){
   const mid=_colMarcaAtual; const mc=MARCAS_CONFIG.find(m=>m.id===mid); if(!mc) return;
   const tit=document.getElementById('col-marca-titulo'); if(tit) tit.textContent='Coleções — '+mc.nome;
   const el=document.getElementById('col-marca-lista'); if(!el) return;
-  el.innerHTML='<div style="font-family:var(--serif);font-size:.92rem;margin-bottom:.6rem">Coleções desta marca ('+mc.cols.length+')</div>'+
+  el.innerHTML=colsCabecalhoOrdem('Coleções desta marca ('+mc.cols.length+')',mc.cols,'ordenarColecoesMarcaPorData()','')+
     (mc.cols.length? mc.cols.map((col,i)=>`<div style="display:flex;align-items:center;gap:.6rem;padding:.5rem .75rem;background:var(--bg-soft);border-radius:7px;margin-bottom:.4rem">
+      ${colsSetas(i,mc.cols.length,'moverColecaoMarca',col)}
       <span style="flex:1;font-size:.84rem;font-weight:500">${col.trim()}</span>
       <input type="number" class="form-input" style="width:130px;font-size:.78rem;font-family:var(--mono);padding:.28rem .5rem;text-align:right" value="${METAS[col]||0}" onchange="METAS['${col}']=+this.value;salvarMetasGlobal()" placeholder="Meta R$">
       <button class="btn btn-danger btn-sm" onclick="removerColecaoMarca(${i})" style="flex-shrink:0">×</button>
